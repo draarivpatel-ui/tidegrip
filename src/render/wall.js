@@ -109,7 +109,34 @@ export function drawWall(ctx, cache, palette, zone, cameraY) {
   }
 }
 
-export function drawCarvedTitle(ctx, cameraY, fontReady, timeSeconds) {
+export function drawBeach(ctx, cameraY) {
+  const top = CFG.BEACH_TOP - cameraY;
+  if (top >= CFG.H + 80 || top < -220) return;
+  ctx.save();
+  ctx.fillStyle = '#B8A890';
+  ctx.beginPath();
+  ctx.moveTo(0, top + 12);
+  for (let x = 0; x <= CFG.W; x += 60) {
+    ctx.lineTo(x, top + Math.sin(x * 0.025) * 9 + Math.sin(x * 0.071) * 4);
+  }
+  ctx.lineTo(CFG.W, CFG.H + 80);
+  ctx.lineTo(0, CFG.H + 80);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8F826F';
+  ctx.globalAlpha = 0.24;
+  for (let i = 0; i < 26; i += 1) {
+    const x = 24 + hash01(900 + i) * (CFG.W - 48);
+    const y = top + 20 + hash01(940 + i) * Math.max(40, CFG.H - top);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2 + hash01(i) * 5, 1.5 + hash01(i + 8) * 3, hash01(i + 4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawCarvedTitle(ctx, cameraY, fontReady, timeSeconds, mode = 'TITLE') {
+  if (mode !== 'TITLE') return;
   const y = 585 - cameraY;
   if (y < -150 || y > CFG.H + 80) return;
   ctx.save();

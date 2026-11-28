@@ -3,7 +3,7 @@ import { paletteForHeight, COLORS } from './palette.js';
 import { createCamera, updateCamera, shakeOffset } from './camera.js';
 import { createSkyCache, drawSky, drawRain, drawLighthouse, drawGulls } from './sky.js';
 import { drawFarSeaStacks, drawMidCliffs } from './parallax.js';
-import { createWallCache, drawWall, drawCarvedTitle, drawCairns, drawBestFlag } from './wall.js';
+import { createWallCache, drawWall, drawBeach, drawCarvedTitle, drawCairns, drawBestFlag } from './wall.js';
 import { drawHolds } from './holds.js';
 import { createHeroRenderState, drawHero } from './hero.js';
 import { drawTide } from './tide.js';
@@ -94,7 +94,8 @@ export function createRenderer({ canvas, scaler, reduced = false, fontReady = ()
       drawMidCliffs(ctx, palette, cameraY);
       drawGulls(ctx, timeSeconds, zone, cameraY);
       drawWall(ctx, wallCache, palette, zone, cameraY);
-      drawCarvedTitle(ctx, cameraY, fontReady(), timeSeconds);
+      drawBeach(ctx, cameraY);
+      drawCarvedTitle(ctx, cameraY, fontReady(), timeSeconds, state.mode);
       drawCairns(ctx, state, cameraY);
       drawBestFlag(ctx, state, cameraY);
       drawHolds(ctx, state, cameraY, timeSeconds);
