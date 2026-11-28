@@ -1,0 +1,171 @@
+import { CFG } from '../config.js';
+import { COLORS } from './palette.js';
+
+function limb(ctx, x0, y0, x1, y1, width, color) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+}
+
+function ensureTail(renderState, x, y) {
+  if (!renderState.tail) {
+    renderState.tail = Array.from({ length: 10 }, (_, i) => ({ x, y: y + i * 5, px: x, py: y + i * 5 }));
+  }
+}
+
+function updateTail(renderState, x, y, dt, vx, vy) {
+  ensureTail(renderState, x, y);
+  const nodes = renderState.tail;
+  if (Math.hypot(nodes[1].x - x, nodes[1].y - y) > 180) {
+    renderState.tail = null;
+    ensureTail(renderState, x, y);
+  }
+  const freshNodes = renderState.tail;
+  freshNodes[0].x = x;
+  freshNodes[0].y = y;
+  freshNodes[0].px = x;
+  freshNodes[0].py = y;
+  const step = Math.min(0.033, Math.max(0.001, dt));
+  for (let i = 1; i < freshNodes.length; i += 1) {
+    const n = freshNodes[i];
+    const ox = n.x;
+    const oy = n.y;
+    n.x += (n.x - n.px) * 0.82 - vx * step * 0.08;
+    n.y += (n.y - n.py) * 0.82 + 130 * step * step - vy * step * 0.04;
+    n.px = ox;
+    n.py = oy;
+    const prev = freshNodes[i - 1];
+    const dx = n.x - prev.x;
+    const dy = n.y - prev.y;
+    const d = Math.max(0.001, Math.hypot(dx, dy));
+    const target = 6.5;
+    n.x = prev.x + (dx / d) * target;
+    n.y = prev.y + (dy / d) * target;
+  }
+}
+
+function drawTail(ctx, renderState) {
+  const nodes = renderState.tail;
+  if (!nodes) return;
+  ctx.strokeStyle = COLORS.cap;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(nodes[0].x, nodes[0].y);
+  for (let i = 1; i < nodes.length; i += 1) ctx.lineTo(nodes[i].x, nodes[i].y);
+  ctx.stroke();
+  ctx.strokeStyle = COLORS.capLight;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(nodes[3].x, nodes[3].y);
+  for (let i = 4; i < nodes.length; i += 1) ctx.lineTo(nodes[i].x, nodes[i].y);
+  ctx.stroke();
+}
+
+export function createHeroRenderState() {
+  return { tail: null, trail: [] };
+}
+
+export function drawHero(ctx, state, cameraY, alpha, dt, renderState, reduced = false) {
+  const hero = state.hero;
+  const x = hero.px + (hero.x - hero.px) * alpha;
+  const y = hero.py + (hero.y - hero.py) * alpha - cameraY;
+  const worldY = hero.py + (hero.y - hero.py) * alpha;
+  const speed = Math.hypot(hero.vx, hero.vy);
+
+  if (!reduced && (hero.mode === 'AIR' || hero.mode === 'SLIP') && speed > 1100) {
+    renderState.trail.unshift({ x, y, age: 0 });
+    if (renderState.trail.length > 3) renderState.trail.pop();
+  } else if (renderState.trail.length) {
+    renderState.trail.length = Math.max(0, renderState.trail.length - 1);
+  }
+  for (let i = renderState.trail.length - 1; i >= 0; i -= 1) {
+    const tr = renderState.trail[i];
+    ctx.globalAlpha = [0.25, 0.15, 0.07][i] ?? 0.05;
+    ctx.fillStyle = COLORS.heroInk;
+    ctx.beginPath();
+    ctx.ellipse(tr.x, tr.y, 15, 25, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  const capX = x;
+  const capY = y - 38;
+  updateTail(renderState, capX, capY, dt, hero.vx, hero.vy);
+  drawTail(ctx, renderState);
+
+  ctx.save();
+  ctx.translate(x, y);
+  const squash = hero.squashSteps > 0 ? 0.9 + hero.squashSteps * 0.025 : 1;
+  ctx.scale(2 - squash, squash);
+
+  const ink = COLORS.heroInk;
+  const reaching = hero.mode === 'AIR' && (state.simLevel || state.step - hero.lastDownStep <= CFG.GRAB_BUFFER_STEPS);
+  const falling = hero.vy > 220;
+  const tucked = hero.vy < -160;
+
+  limb(ctx, -8, 12, tucked ? -14 : -20, tucked ? 30 : falling ? 43 : 34, 8, ink);
+  limb(ctx, 8, 12, tucked ? 12 : 20, tucked ? 31 : falling ? 42 : 34, 8, ink);
+  ctx.fillStyle = ink;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 17, 25, hero.mode === 'AIR' ? Math.max(-0.4, Math.min(0.4, hero.vx / 1600)) : 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const shoulderX = 0;
+  const shoulderY = -16;
+  if (hero.mode === 'GRIP' && hero.holdId) {
+    const hold = state.world.holds.find((candidate) => candidate.id === hero.holdId);
+    if (hold) {
+      const hx = hold.x - x;
+      const hy = hold.y - cameraY - y;
+      limb(ctx, shoulderX, shoulderY, hx, hy, 7, ink);
+      ctx.fillStyle = COLORS.chalkHand;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    limb(ctx, shoulderX - 7, shoulderY + 3, -25, 12, 7, ink);
+  } else if (reaching) {
+    limb(ctx, shoulderX - 6, shoulderY, -21, -43, 7, ink);
+    limb(ctx, shoulderX + 6, shoulderY, 20, -44, 7, ink);
+    ctx.fillStyle = COLORS.chalkHand;
+    ctx.beginPath();
+    ctx.arc(-21, -43, 6, 0, Math.PI * 2);
+    ctx.arc(20, -44, 6, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    limb(ctx, shoulderX - 7, shoulderY + 2, -24, 12, 7, ink);
+    limb(ctx, shoulderX + 7, shoulderY + 2, 24, 10, 7, ink);
+  }
+
+  ctx.fillStyle = '#C98B67';
+  ctx.beginPath();
+  ctx.arc(0, -34, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = COLORS.cap;
+  ctx.beginPath();
+  ctx.moveTo(-16, -39);
+  ctx.quadraticCurveTo(-11, -57, 4, -55);
+  ctx.quadraticCurveTo(18, -51, 16, -36);
+  ctx.lineTo(-16, -36);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = COLORS.capLight;
+  ctx.fillRect(-12, -41, 27, 4);
+
+  ctx.fillStyle = '#2B1D18';
+  ctx.fillRect(-13, 15, 26, 5);
+  for (let i = 0; i < state.lanterns; i += 1) {
+    const lx = -9 + i * 9;
+    ctx.fillStyle = '#FFE7A3';
+    ctx.fillRect(lx, 20, 5, 7);
+    ctx.strokeStyle = '#1B2126';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx, 20, 5, 7);
+  }
+  ctx.restore();
+}
