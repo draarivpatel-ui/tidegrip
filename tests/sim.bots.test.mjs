@@ -135,7 +135,7 @@ test('mediocre bot meets the spec zone pacing gates on the shipped default world
   assertMediocreGates(runMediocreGate(seedRange(1, 80), () => 20261128), 'shipped default world');
 });
 
-test('expert planner reaches 500 metres without splashing on at least 90 percent of 50 seeds', () => {
+test('expert planner reaches 500 metres without splashing on all 50 seeds', () => {
   let successes = 0;
   const heights = [];
   for (let seed = 1; seed <= 50; seed += 1) {
@@ -154,5 +154,5 @@ test('expert planner reaches 500 metres without splashing on at least 90 percent
     heights.push(Math.round(game.state.heightM));
     if (game.state.heightM >= 500 && game.state.stats.splashes === 0) successes += 1;
   }
-  assert.ok(successes >= 45, `expert successes ${successes}/50 heights ${heights.join(',')}`);
+  assert.equal(successes, 50, `expert successes ${successes}/50 heights ${heights.join(',')}`);
 });

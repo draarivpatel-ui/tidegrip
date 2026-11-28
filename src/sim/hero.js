@@ -406,7 +406,11 @@ function integrateFlight(hero, world, events, step, allowCatch, level) {
   if (grabIntent) {
     const candidate = findCatchCandidate(hero, world, step);
     if (candidate) {
+      const bufferedRelease = !level && step - hero.lastDownStep <= CFG.GRAB_BUFFER_STEPS;
       attachToHold(hero, world, candidate.hold, { x: hero.vx, y: hero.vy }, step, events, true);
+      if (bufferedRelease) {
+        releaseGrip(hero, world, events, step, false);
+      }
       return;
     }
   }

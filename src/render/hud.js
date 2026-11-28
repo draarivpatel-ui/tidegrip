@@ -2,6 +2,7 @@ import { CFG } from '../config.js';
 import { COLORS } from './palette.js';
 import { drawSpeaker, drawFlag, drawSnapStar, drawBolt, drawChainTicks, drawCairnIcon } from './glyphs.js';
 import { drawRock } from './holds.js';
+import { drawRoundedRectPath } from './path.js';
 
 function fontFamily(ready) {
   return ready ? 'TidegripDisplay, system-ui, sans-serif' : 'system-ui, sans-serif';
@@ -98,7 +99,7 @@ export function drawHud(ctx, state, palette, fontReady, muted, timeSeconds, came
     ctx.strokeStyle = palette.strata;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(72, 132, 576, 760, 24);
+    drawRoundedRectPath(ctx, 72, 132, 576, 760, 24);
     ctx.fill();
     ctx.stroke();
     ctx.restore();

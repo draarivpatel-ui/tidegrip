@@ -1,0 +1,33 @@
+import { CFG } from '../config.js';
+
+export const MUTE_POINTER_ACTION = 'mutePointer';
+
+export function pointInsideCanvas(point) {
+  return point.x >= 0 && point.x <= CFG.W && point.y >= 0 && point.y <= CFG.H;
+}
+
+export function inMuteHitBox(point) {
+  return pointInsideCanvas(point) && point.x >= CFG.W - 112 && point.y <= 112;
+}
+
+export function actionForPointer(point) {
+  return inMuteHitBox(point) ? MUTE_POINTER_ACTION : 'primary';
+}
+
+export function drainInputEdges(input, latch, onMute) {
+  for (const edge of input.drainEdges(MUTE_POINTER_ACTION)) {
+    if (edge === 'DOWN') onMute();
+  }
+  for (const edge of input.drainEdges('mute')) {
+    if (edge === 'DOWN') onMute();
+  }
+  for (const edge of input.drainEdges('primary')) {
+    latch.pushEdge(edge);
+  }
+  input.endFrame();
+}
+
+export function resetInputForPause(input, latch) {
+  input.resetPhysical();
+  latch.clear(false);
+}

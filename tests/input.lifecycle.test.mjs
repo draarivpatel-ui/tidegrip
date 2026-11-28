@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInputManager } from '../engine/input.js';
+import { createButtonLatch } from '../src/sim/button.js';
+import { actionForPointer, drainInputEdges, resetInputForPause } from '../src/platform/controls.js';
+
+function createTarget() {
+  const listeners = new Map();
+  return {
+    ownerDocument: null,
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(handler);
+    },
+    removeEventListener(type, handler) {
+      listeners.get(type)?.delete(handler);
+    },
+    dispatch(type, event = {}) {
+      const wrapped = {
+        cancelable: true,
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; },
+        ...event,
+      };
+      for (const handler of [...(listeners.get(type) ?? [])]) handler(wrapped);
+      return wrapped;
+    },
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  };
+}
+
+function createHarness() {
+  const keyboardTarget = createTarget();
+  const pointerTarget = createTarget();
+  const input = createInputManager({
+    keyboardTarget,
+    pointerTarget,
+    usePointerEvents: true,
+    bindings: { Space: 'primary', Enter: 'primary', ArrowUp: 'primary', KeyM: 'mute' },
+    mapPoint: (x, y) => ({ x, y }),
+    pointerAction: actionForPointer,
+  });
+  const latch = createButtonLatch();
+  const mute = { count: 0 };
+  const drain = () => drainInputEdges(input, latch, () => { mute.count += 1; });
+  return { keyboardTarget, pointerTarget, input, latch, mute, drain };
+}
+
+function keyDown(target, code = 'Space', key = ' ') {
+  target.dispatch('keydown', { code, key, repeat: false });
+}
+
+function keyUp(target, code = 'Space', key = ' ') {
+  target.dispatch('keyup', { code, key });
+}
+
+function pointerDown(target, pointerId, x, y) {
+  target.dispatch('pointerdown', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+}
+
+function pointerMove(target, pointerId, x, y) {
+  target.dispatch('pointermove', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+}
+
+function pointerUp(target, pointerId, x, y) {
+  target.dispatch('pointerup', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+}
+
+test('pause reset with hands off accepts a fresh press and release cleanly', () => {
+  const { pointerTarget, input, latch, drain } = createHarness();
+  resetInputForPause(input, latch);
+  pointerDown(pointerTarget, 1, 360, 640);
+  pointerUp(pointerTarget, 1, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+  assert.equal(latch.prevLevel, false);
+});
+
+test('blur clears a queued UP so the next press is not blocked', () => {
+  const { keyboardTarget, input, latch, drain } = createHarness();
+  keyDown(keyboardTarget);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  keyUp(keyboardTarget);
+  drain();
+  assert.equal(latch.peek(), 'UP');
+  keyboardTarget.dispatch('blur');
+  resetInputForPause(input, latch);
+  assert.equal(latch.length, 0);
+  keyDown(keyboardTarget);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), null);
+});
+
+test('speaker press dragged outside the box toggles mute and emits no climb input', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness();
+  pointerDown(pointerTarget, 7, 700, 30);
+  pointerMove(pointerTarget, 7, 120, 640);
+  pointerUp(pointerTarget, 7, 120, 640);
+  drain();
+  assert.equal(mute.count, 1);
+  assert.equal(latch.length, 0);
+});
+
+test('pointer tap while Space is held emits no false UP or DOWN pair', () => {
+  const { keyboardTarget, pointerTarget, latch, drain } = createHarness();
+  keyDown(keyboardTarget);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  pointerDown(pointerTarget, 3, 360, 640);
+  pointerUp(pointerTarget, 3, 360, 640);
+  drain();
+  assert.equal(latch.length, 0);
+  keyUp(keyboardTarget);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('a second gameplay pointer does not release the button while the first stays down', () => {
+  const { pointerTarget, latch, drain } = createHarness();
+  pointerDown(pointerTarget, 11, 300, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  pointerDown(pointerTarget, 12, 420, 640);
+  pointerUp(pointerTarget, 12, 420, 640);
+  drain();
+  assert.equal(latch.length, 0);
+  pointerUp(pointerTarget, 11, 300, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});

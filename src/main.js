@@ -10,6 +10,7 @@ import { createSynth } from './audio/synth.js';
 import { createAudioRouter } from './audio/router.js';
 import { readBest, writeBest } from './platform/storage.js';
 import { installVisibilityPause } from './platform/visibility.js';
+import { actionForPointer, drainInputEdges, resetInputForPause } from './platform/controls.js';
 import { installHarnessStatus, installDebugHooks } from './platform/debug.js';
 import { mixColor } from './render/palette.js';
 
@@ -62,7 +63,6 @@ const renderer = createRenderer({
 let renderFrames = 0;
 let paused = false;
 let pauseReason = null;
-let mutePointerActive = false;
 let bot = null;
 let botLevel = false;
 let lastBodyPaletteKey = '';
@@ -79,47 +79,25 @@ function mapPoint(clientX, clientY) {
 const input = createInputManager({
   keyboardTarget: window,
   pointerTarget: stage,
-  bindings: { Space: 'primary', Enter: 'primary', KeyM: 'mute' },
+  bindings: { Space: 'primary', Enter: 'primary', ArrowUp: 'primary', KeyM: 'mute' },
   mapPoint,
+  pointerAction: actionForPointer,
 });
-
-function inMuteHitBox(point) {
-  return point.x >= CFG.W - 112 && point.y <= 112;
-}
 
 function toggleMute() {
   audio.toggleMute();
 }
 
 function latchInput() {
-  let pointerDown = input.pointer.down;
-  let pointerPressed = input.pointer.pressed;
-  let pointerReleased = input.pointer.released;
-  const muteScreen = true;
-  if (pointerPressed && muteScreen && inMuteHitBox(input.pointer)) {
-    mutePointerActive = true;
-    toggleMute();
-  }
-  if (mutePointerActive) {
-    pointerDown = false;
-    pointerPressed = false;
-    if (pointerReleased) mutePointerActive = false;
-    pointerReleased = false;
-  }
-  if (input.wasPressed('mute')) toggleMute();
-  latch.latch({
-    level: pointerDown || input.isDown('primary'),
-    anyPressed: pointerPressed || input.wasPressed('primary'),
-    anyReleased: pointerReleased || input.wasReleased('primary'),
-  });
-  input.endFrame();
+  drainInputEdges(input, latch, toggleMute);
 }
 
 function pauseGame(reason) {
-  if (paused) return;
-  paused = true;
-  pauseReason = reason;
-  latch.swallowNextUp();
+  if (!paused) {
+    paused = true;
+    pauseReason = reason;
+  }
+  resetInputForPause(input, latch);
   router.stopSustained();
   const ctx = audio.getContext();
   if (ctx && typeof ctx.suspend === 'function') {

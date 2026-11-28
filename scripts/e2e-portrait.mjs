@@ -123,6 +123,9 @@ async function runE2E(options = {}) {
     await cdp.send('Page.enable');
     await cdp.send('Log.enable');
     await cdp.send('Network.enable');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `try { delete CanvasRenderingContext2D.prototype.roundRect; } catch (_) {}`,
+    });
 
     async function navigate(query, metrics = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }) {
       await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
@@ -147,6 +150,24 @@ async function runE2E(options = {}) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
     await delay(250);
     await capture(cdp, path.join(outDir, '01-title.png'));
+    report.checks.roundRectRemoved = await evaluate(cdp, `CanvasRenderingContext2D.prototype.roundRect === undefined`);
+
+    await touch(cdp, 'touchStart', 700, 30);
+    await delay(40);
+    await touch(cdp, 'touchMove', 120, 640);
+    await delay(40);
+    await touch(cdp, 'touchEnd', 120, 640);
+    await delay(180);
+    const muteOn = await evaluate(cdp, `({ muted: window.__TG__.audioState().muted, mode: window.__TG__.state().mode, hop: window.__TG__.events().some(e => e.type === 'hop') })`);
+    await touch(cdp, 'touchStart', 700, 30);
+    await delay(50);
+    await touch(cdp, 'touchEnd', 700, 30);
+    await delay(180);
+    const muteOff = await evaluate(cdp, `({ muted: window.__TG__.audioState().muted, mode: window.__TG__.state().mode, hop: window.__TG__.events().some(e => e.type === 'hop') })`);
+    report.checks.muteGesture = { muteOn, muteOff };
+    if (!muteOn.muted || muteOn.mode !== 'TITLE' || muteOn.hop) errors.push('speaker drag emitted climb input or did not mute');
+    if (muteOff.muted || muteOff.mode !== 'TITLE' || muteOff.hop) errors.push('second speaker tap emitted climb input or did not unmute');
+
     await touch(cdp, 'touchStart', 360, 640);
     await waitFor(cdp, `window.__TG__.state().hero.mode === 'GRIP'`, 1200, 'touch grip');
     await delay(840);
@@ -198,6 +219,7 @@ async function runE2E(options = {}) {
     await delay(300);
     const resumed = await evaluate(cdp, 'window.__TG__.pauseInfo().paused');
     if (resumed) errors.push('touch did not resume from pause');
+    await waitFor(cdp, `window.__TG__.events().some(e => e.type === 'release')`, 2200, 'release after pause resume tap');
 
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });

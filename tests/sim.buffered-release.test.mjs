@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CFG } from '../src/config.js';
+import { createHero, stepHero } from '../src/sim/hero.js';
+
+function isolatedWorld() {
+  const hold = {
+    id: 'target',
+    type: 'rock',
+    zone: 1,
+    spine: true,
+    spineIndex: 0,
+    x: 360,
+    y: 800,
+    baseX: 360,
+    baseY: 800,
+    vx: 0,
+    vy: 0,
+    pad: 34,
+    open: false,
+    broken: false,
+    chalkSteps: 0,
+    charge: 0,
+  };
+  return { hold, world: { holds: [hold], rodHolds: [], cairns: [], spine: [hold] } };
+}
+
+function runBufferedAirborneTap(vy, gap) {
+  const { hold, world } = isolatedWorld();
+  const hero = createHero();
+  hero.mode = 'AIR';
+  hero.x = hold.x;
+  hero.y = hold.y + CFG.ARM_R + hold.pad + gap;
+  hero.vx = 0;
+  hero.vy = vy;
+  let catchEvents = null;
+  let catchStep = null;
+  for (let step = 1; step <= 8; step += 1) {
+    const edge = step === 1 ? 'DOWN' : step === 2 ? 'UP' : null;
+    const level = step === 1;
+    const events = stepHero(hero, world, edge, level, step);
+    if (events.some((event) => event.type === 'catch')) {
+      catchEvents = events;
+      catchStep = step;
+      break;
+    }
+  }
+  assert.ok(catchEvents, 'test setup did not catch the target hold');
+  assert.ok(catchStep - 1 <= CFG.GRAB_BUFFER_STEPS, `catch outside press buffer at step ${catchStep}`);
+  return { hero, events: catchEvents, catchStep };
+}
+
+test('buffered airborne tap released before reach ricochets at ricochet speed', () => {
+  const { hero, events } = runBufferedAirborneTap(-800, 40);
+  const types = events.map((event) => event.type);
+  assert.ok(types.includes('catch'), `catch missing from ${types.join(',')}`);
+  assert.ok(types.includes('ricochet'), `ricochet missing from ${types.join(',')}`);
+  assert.equal(hero.mode, 'AIR');
+  assert.equal(hero.holdId, null);
+});
+
+test('buffered airborne tap released before reach releases cleanly below ricochet speed', () => {
+  const { hero, events } = runBufferedAirborneTap(-400, 20);
+  const types = events.map((event) => event.type);
+  assert.ok(types.includes('catch'), `catch missing from ${types.join(',')}`);
+  assert.ok(types.includes('release'), `release missing from ${types.join(',')}`);
+  assert.equal(types.includes('ricochet'), false);
+  assert.equal(hero.mode, 'AIR');
+  assert.equal(hero.holdId, null);
+});

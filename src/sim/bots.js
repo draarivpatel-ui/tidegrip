@@ -334,6 +334,11 @@ export function createExpertBot() {
     touchedChalk: new Set(),
     failedTargets: new Set(),
     lastHoldId: null,
+    lastRicochets: 0,
+    lastRicochetStep: -999,
+    ricochetAnchorHeight: 0,
+    ricochetBurst: 0,
+    recoveryUntil: -1,
   };
 
   function gripDecision(game) {
@@ -352,7 +357,9 @@ export function createExpertBot() {
       bot.replans += 1;
     }
     const fragileLimit = hold.type === 'chalk' ? 70 : hold.type === 'rod' ? 91 : 150;
-    if (elapsed >= Math.min(bot.plan?.delay ?? 88, fragileLimit)) return false;
+    const minimumHold = state.step <= bot.recoveryUntil ? 8 : 0;
+    const plannedDelay = Math.max(minimumHold, bot.plan?.delay ?? 88);
+    if (elapsed >= Math.min(plannedDelay, fragileLimit)) return false;
     return true;
   }
 
@@ -362,6 +369,22 @@ export function createExpertBot() {
     decide(game) {
       const state = game.state;
       const hero = state.hero;
+      if (state.stats.ricochets > bot.lastRicochets) {
+        const newRicochets = state.stats.ricochets - bot.lastRicochets;
+        if (state.step - bot.lastRicochetStep <= 12 && Math.abs(state.heightM - bot.ricochetAnchorHeight) < 4) {
+          bot.ricochetBurst += newRicochets;
+        } else {
+          bot.ricochetBurst = newRicochets;
+          bot.ricochetAnchorHeight = state.heightM;
+        }
+        bot.lastRicochetStep = state.step;
+        bot.lastRicochets = state.stats.ricochets;
+        if (bot.ricochetBurst >= 5) {
+          bot.recoveryUntil = state.step + 180;
+          bot.ricochetBurst = 0;
+        }
+      }
+      if (state.heightM > bot.ricochetAnchorHeight + 2) bot.ricochetBurst = 0;
       if (hero.mode === 'GRIP' && hero.holdId && hero.holdId !== bot.lastHoldId) {
         const held = getHold(state.world, hero.holdId);
         if (held?.type === 'chalk') bot.touchedChalk.add(held.id);

@@ -41,6 +41,7 @@ function makeActionState() {
     pressed: false,
     released: false,
     source: null,
+    edges: [],
   };
 }
 
@@ -50,6 +51,7 @@ export function createInputManager(options = {}) {
   const preventDefault = options.preventDefault !== false;
   const bindings = { ...DEFAULT_BINDINGS, ...(options.bindings || {}) };
   const mapPoint = options.mapPoint ?? null;
+  const pointerAction = options.pointerAction ?? null;
   const actions = new Map();
   const pointer = {
     x: 0,
@@ -65,12 +67,10 @@ export function createInputManager(options = {}) {
   const injectedActionOwners = new Map();
   const usePointerEvents = options.usePointerEvents ?? typeof globalThis.PointerEvent !== 'undefined';
   const fallbackRemovers = [];
-  let activePointerId = null;
-  let capturedPointerId = null;
-  let captureTarget = null;
+  const activePointers = new Map();
+  let lastPointerId = null;
   let enabled = true;
   let destroyed = false;
-  let resetVersion = 0;
 
   function stateFor(action) {
     if (!actions.has(action)) {
@@ -85,6 +85,13 @@ export function createInputManager(options = {}) {
     return Boolean((keys && keys.size > 0) || (injectedOwners && injectedOwners.size > 0));
   }
 
+  function recordEdge(state, edge) {
+    state.edges.push(edge);
+    if (state.edges.length > 32) {
+      state.edges.splice(0, state.edges.length - 32);
+    }
+  }
+
   function syncActionState(action, source) {
     const state = stateFor(action);
     const down = actionIsHeld(action);
@@ -94,8 +101,10 @@ export function createInputManager(options = {}) {
     state.down = down;
     if (down) {
       state.pressed = true;
+      recordEdge(state, 'DOWN');
     } else {
       state.released = true;
+      recordEdge(state, 'UP');
     }
     state.source = source;
     return true;
@@ -250,21 +259,21 @@ export function createInputManager(options = {}) {
     return ['mouse'];
   }
 
-  function eventHasActivePointer(event) {
-    return activePointerId !== null && pointerIdsForEvent(event).includes(activePointerId);
-  }
-
   function isTouchLikeEvent(event) {
     return event.pointerType === 'touch' || event.changedTouches != null;
   }
 
-  function pointerSourceForEvent(event) {
+  function pointerTypeForEvent(event) {
+    return event.pointerType ?? (event.changedTouches ? 'touch' : 'mouse');
+  }
+
+  function pointerSourceForEvent(event, pointerId = null) {
     const touches = changedTouchesFor(event);
     if (!touches.length) {
       return event;
     }
-    if (activePointerId !== null) {
-      const owned = touches.find(({ id }) => id === activePointerId);
+    if (pointerId !== null) {
+      const owned = touches.find(({ id }) => id === pointerId);
       if (owned) {
         return owned.touch;
       }
@@ -272,29 +281,66 @@ export function createInputManager(options = {}) {
     return touches[0].touch;
   }
 
-  function pointFromEvent(event) {
-    const source = pointerSourceForEvent(event);
-    const clientX = source.clientX ?? 0;
-    const clientY = source.clientY ?? 0;
-    if (mapPoint) {
-      return mapPoint(clientX, clientY, event);
+  function pointFromEvent(event, pointerId = null) {
+    const source = pointerSourceForEvent(event, pointerId);
+    if (!source || !Number.isFinite(source.clientX) || !Number.isFinite(source.clientY)) {
+      return null;
     }
-    return { x: clientX, y: clientY };
+    const point = mapPoint
+      ? mapPoint(source.clientX, source.clientY, event)
+      : { x: source.clientX, y: source.clientY };
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return null;
+    }
+    return point;
   }
 
-  function pointerInteractionIsCurrent(pointerId, version) {
-    return enabled && !destroyed && activePointerId === pointerId && resetVersion === version;
+  function refreshPointerAggregate() {
+    pointer.down = activePointers.size > 0;
+    if (lastPointerId !== null && !activePointers.has(lastPointerId)) {
+      const ids = [...activePointers.keys()];
+      lastPointerId = ids.length ? ids[ids.length - 1] : null;
+    }
+    if (lastPointerId !== null && activePointers.has(lastPointerId)) {
+      const interaction = activePointers.get(lastPointerId);
+      pointer.x = interaction.x;
+      pointer.y = interaction.y;
+      pointer.type = interaction.type;
+    }
   }
 
-  function updatePointerPosition(event, pointerId, version) {
-    const point = pointFromEvent(event);
-    if (!pointerInteractionIsCurrent(pointerId, version)) {
-      return false;
+  function capturePointer(event, interaction) {
+    if (event.pointerId === undefined || typeof pointerTarget.setPointerCapture !== 'function') {
+      return;
     }
-    pointer.x = point.x;
-    pointer.y = point.y;
-    pointer.type = event.pointerType ?? (event.changedTouches ? 'touch' : 'mouse');
-    return true;
+    try {
+      pointerTarget.setPointerCapture(event.pointerId);
+      interaction.capturePointerId = event.pointerId;
+      interaction.captureTarget = pointerTarget;
+    } catch (_) {
+    }
+  }
+
+  function releaseCapture(interaction) {
+    if (!interaction || interaction.captureTarget === null || interaction.capturePointerId === null) {
+      return;
+    }
+    const target = interaction.captureTarget;
+    const pointerId = interaction.capturePointerId;
+    interaction.captureTarget = null;
+    interaction.capturePointerId = null;
+    if (typeof target.releasePointerCapture === 'function') {
+      try {
+        target.releasePointerCapture(pointerId);
+      } catch (_) {
+      }
+    }
+  }
+
+  function releaseAllCaptures() {
+    for (const interaction of activePointers.values()) {
+      releaseCapture(interaction);
+    }
   }
 
   function releaseFallbackTarget() {
@@ -320,7 +366,7 @@ export function createInputManager(options = {}) {
     }
   }
 
-  function attachReleaseFallback(pointerId, version) {
+  function attachReleaseFallback() {
     if (fallbackRemovers.length) {
       return;
     }
@@ -332,42 +378,24 @@ export function createInputManager(options = {}) {
       ? ['pointerup', 'pointercancel']
       : ['mouseup', 'touchend', 'touchcancel'];
     for (const type of types) {
-      if (!pointerInteractionIsCurrent(pointerId, version)) {
-        return;
-      }
       const remove = listen(target, type, pointerUp, { passive: false });
-      if (!remove) {
-        continue;
-      }
-      if (pointerInteractionIsCurrent(pointerId, version)) {
+      if (remove) {
         fallbackRemovers.push(remove);
-      } else {
-        remove();
       }
     }
   }
 
-  function clearCaptureForEvent(event) {
-    if (event.pointerId !== undefined && capturedPointerId === event.pointerId) {
-      capturedPointerId = null;
-      captureTarget = null;
+  function updateInteractionPosition(event, interaction) {
+    const point = pointFromEvent(event, interaction.id);
+    if (!point) {
+      return false;
     }
-  }
-
-  function releaseOwnedCapture() {
-    if (capturedPointerId === null) {
-      return;
-    }
-    const target = captureTarget;
-    const pointerId = capturedPointerId;
-    capturedPointerId = null;
-    captureTarget = null;
-    if (target && typeof target.releasePointerCapture === 'function') {
-      try {
-        target.releasePointerCapture(pointerId);
-      } catch (_) {
-      }
-    }
+    interaction.x = point.x;
+    interaction.y = point.y;
+    interaction.type = pointerTypeForEvent(event);
+    lastPointerId = interaction.id;
+    refreshPointerAggregate();
+    return true;
   }
 
   function pointerDown(event) {
@@ -377,50 +405,38 @@ export function createInputManager(options = {}) {
     if (preventDefault && event.cancelable !== false && typeof event.preventDefault === 'function') {
       event.preventDefault();
     }
-    const pointerIds = pointerIdsForEvent(event);
-    if (activePointerId !== null && !pointerIds.includes(activePointerId)) {
-      return;
-    }
-    const isNewPointer = activePointerId === null;
-    if (isNewPointer) {
-      activePointerId = pointerIds[0];
-    }
-    const trackedPointerId = activePointerId;
-    const interactionVersion = resetVersion;
-    if (!updatePointerPosition(event, trackedPointerId, interactionVersion)) {
-      return;
-    }
-    // Capture so a release outside the canvas still arrives as pointerup.
-    let captureSucceeded = false;
-    if (isNewPointer && event.pointerId !== undefined && typeof pointerTarget.setPointerCapture === 'function') {
-      let captureCallSucceeded = false;
-      try {
-        pointerTarget.setPointerCapture(event.pointerId);
-        captureCallSucceeded = true;
-      } catch (_) {
+    for (const pointerId of pointerIdsForEvent(event)) {
+      if (activePointers.has(pointerId)) {
+        updateInteractionPosition(event, activePointers.get(pointerId));
+        continue;
       }
-      if (captureCallSucceeded) {
-        if (pointerInteractionIsCurrent(trackedPointerId, interactionVersion)) {
-          capturedPointerId = event.pointerId;
-          captureTarget = pointerTarget;
-          captureSucceeded = true;
-        } else if (typeof pointerTarget.releasePointerCapture === 'function') {
-          try {
-            pointerTarget.releasePointerCapture(event.pointerId);
-          } catch (_) {
-          }
-        }
+      const point = pointFromEvent(event, pointerId);
+      const interaction = {
+        id: pointerId,
+        x: point?.x ?? pointer.x,
+        y: point?.y ?? pointer.y,
+        startX: point?.x ?? pointer.x,
+        startY: point?.y ?? pointer.y,
+        type: pointerTypeForEvent(event),
+        action: null,
+        owner: `pointer-owner:${pointerId}`,
+        capturePointerId: null,
+        captureTarget: null,
+      };
+      if (point && typeof pointerAction === 'function') {
+        interaction.action = pointerAction({ x: point.x, y: point.y }, event, pointerId) ?? null;
       }
-    }
-    if (isNewPointer && !captureSucceeded && pointerInteractionIsCurrent(trackedPointerId, interactionVersion)) {
-      attachReleaseFallback(trackedPointerId, interactionVersion);
-    }
-    if (!pointerInteractionIsCurrent(trackedPointerId, interactionVersion)) {
-      return;
-    }
-    if (!pointer.down) {
-      pointer.down = true;
+      activePointers.set(pointerId, interaction);
+      capturePointer(event, interaction);
+      if (!interaction.captureTarget) {
+        attachReleaseFallback();
+      }
+      if (interaction.action) {
+        press(interaction.action, 'pointer', interaction.owner);
+      }
       pointer.pressed = true;
+      lastPointerId = pointerId;
+      refreshPointerAggregate();
     }
   }
 
@@ -428,56 +444,73 @@ export function createInputManager(options = {}) {
     if (!enabled) {
       return;
     }
-    if (activePointerId !== null) {
-      if (!eventHasActivePointer(event)) {
-        return;
+    let sawActivePointer = false;
+    for (const pointerId of pointerIdsForEvent(event)) {
+      const interaction = activePointers.get(pointerId);
+      if (!interaction) {
+        continue;
       }
-    } else if (isTouchLikeEvent(event)) {
-      return;
+      sawActivePointer = true;
+      updateInteractionPosition(event, interaction);
     }
-    updatePointerPosition(event, activePointerId, resetVersion);
+    if (!sawActivePointer && activePointers.size === 0 && !isTouchLikeEvent(event)) {
+      const point = pointFromEvent(event);
+      if (point) {
+        pointer.x = point.x;
+        pointer.y = point.y;
+        pointer.type = pointerTypeForEvent(event);
+      }
+    }
   }
 
   function pointerUp(event) {
-    if (!enabled || activePointerId === null || !eventHasActivePointer(event)) {
+    if (!enabled) {
       return;
     }
-    const trackedPointerId = activePointerId;
-    const interactionVersion = resetVersion;
+    const ownedIds = pointerIdsForEvent(event).filter((pointerId) => activePointers.has(pointerId));
+    if (!ownedIds.length) {
+      return;
+    }
     if (preventDefault && event.cancelable !== false && typeof event.preventDefault === 'function') {
       event.preventDefault();
     }
-    if (!updatePointerPosition(event, trackedPointerId, interactionVersion)) {
-      return;
-    }
-    if (pointer.down) {
-      pointer.down = false;
+    for (const pointerId of ownedIds) {
+      const interaction = activePointers.get(pointerId);
+      updateInteractionPosition(event, interaction);
+      if (interaction.action) {
+        release(interaction.action, 'pointer', interaction.owner);
+      }
+      releaseCapture(interaction);
+      activePointers.delete(pointerId);
       pointer.released = true;
     }
-    activePointerId = null;
-    clearCaptureForEvent(event);
+    refreshPointerAggregate();
+    if (activePointers.size === 0) {
+      detachReleaseFallback();
+    }
+  }
+
+  function resetPhysical() {
+    keyboardKeyActions.clear();
+    keyboardActionKeys.clear();
+    injectedActionOwners.clear();
+    for (const state of actions.values()) {
+      state.down = false;
+      state.pressed = false;
+      state.released = false;
+      state.edges.length = 0;
+    }
+    releaseAllCaptures();
+    activePointers.clear();
+    lastPointerId = null;
+    pointer.down = false;
+    pointer.pressed = false;
+    pointer.released = false;
     detachReleaseFallback();
   }
 
   function blur() {
-    resetVersion += 1;
-    keyboardKeyActions.clear();
-    keyboardActionKeys.clear();
-    injectedActionOwners.clear();
-    for (const [action, state] of actions) {
-      if (state.down) {
-        state.down = false;
-        state.released = true;
-        state.source = 'blur';
-      }
-    }
-    if (pointer.down) {
-      pointer.down = false;
-      pointer.released = true;
-    }
-    activePointerId = null;
-    releaseOwnedCapture();
-    detachReleaseFallback();
+    resetPhysical();
   }
 
   if (keyboardTarget) {
@@ -520,6 +553,12 @@ export function createInputManager(options = {}) {
     wasReleased(action) {
       return stateFor(action).released;
     },
+    drainEdges(action) {
+      const state = stateFor(action);
+      const edges = [...state.edges];
+      state.edges.length = 0;
+      return edges;
+    },
     consumePress(action) {
       const state = stateFor(action);
       const value = state.pressed;
@@ -535,11 +574,18 @@ export function createInputManager(options = {}) {
     snapshot() {
       const result = {};
       for (const [action, state] of actions) {
-        result[action] = { ...state };
+        result[action] = {
+          down: state.down,
+          pressed: state.pressed,
+          released: state.released,
+          source: state.source,
+          edges: [...state.edges],
+        };
       }
       return {
         actions: result,
         pointer: { ...pointer },
+        activePointers: activePointers.size,
         enabled,
       };
     },
@@ -547,17 +593,19 @@ export function createInputManager(options = {}) {
       for (const state of actions.values()) {
         state.pressed = false;
         state.released = false;
+        state.edges.length = 0;
       }
       pointer.pressed = false;
       pointer.released = false;
     },
+    resetPhysical,
     setEnabled(value) {
       if (destroyed) {
         return;
       }
       enabled = Boolean(value);
       if (!enabled) {
-        blur();
+        resetPhysical();
       }
     },
     isEnabled() {
@@ -569,7 +617,7 @@ export function createInputManager(options = {}) {
       }
       destroyed = true;
       enabled = false;
-      blur();
+      resetPhysical();
       for (const remove of listeners) {
         if (typeof remove === 'function') {
           remove();

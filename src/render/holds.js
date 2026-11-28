@@ -1,6 +1,7 @@
 import { CFG } from '../config.js';
 import { COLORS } from './palette.js';
 import { findCatchCandidate } from '../sim/hero.js';
+import { drawRoundedRectPath } from './path.js';
 
 function visible(y) {
   return y > -120 && y < CFG.H + 120;
@@ -168,13 +169,13 @@ function drawRod(ctx, x, y, hold) {
   }
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
-  ctx.roundRect(-15, -42, 34, 88, 17);
+  drawRoundedRectPath(ctx, -15, -42, 34, 88, 17);
   ctx.fill();
   ctx.fillStyle = COLORS.rod;
   ctx.strokeStyle = '#1B2126';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(-19, -46, 34, 88, 17);
+  drawRoundedRectPath(ctx, -19, -46, 34, 88, 17);
   ctx.fill();
   ctx.stroke();
   ctx.strokeStyle = glow > 0.05 ? COLORS.charge : '#6F3F2B';

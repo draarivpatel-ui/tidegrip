@@ -2,21 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createButtonLatch } from '../src/sim/button.js';
 
-test('press and release produce one net edge each', () => {
+test('press and release edges are queued in order', () => {
   const latch = createButtonLatch();
-  latch.latch({ level: true, anyPressed: true, anyReleased: false });
+  latch.pushEdge('DOWN');
   assert.equal(latch.consume(), 'DOWN');
   assert.equal(latch.consume(), null);
-  latch.latch({ level: true });
-  assert.equal(latch.consume(), null);
-  latch.latch({ level: false, anyPressed: false, anyReleased: true });
+  latch.pushEdge('UP');
   assert.equal(latch.consume(), 'UP');
   assert.equal(latch.consume(), null);
 });
 
 test('same frame tap spans two sim steps in order', () => {
   const latch = createButtonLatch();
-  latch.latch({ level: false, anyPressed: true, anyReleased: true });
+  latch.pushEdge('DOWN');
+  latch.pushEdge('UP');
   assert.equal(latch.consume(), 'DOWN');
   assert.equal(latch.consume(), 'UP');
   assert.equal(latch.consume(), null);
@@ -24,31 +23,32 @@ test('same frame tap spans two sim steps in order', () => {
 
 test('release then repress inside one frame is UP then DOWN', () => {
   const latch = createButtonLatch();
-  latch.latch({ level: true, anyPressed: true, anyReleased: false });
+  latch.pushEdge('DOWN');
   assert.equal(latch.consume(), 'DOWN');
-  latch.latch({ level: true, anyPressed: true, anyReleased: true });
+  latch.pushEdge('UP');
+  latch.pushEdge('DOWN');
   assert.equal(latch.consume(), 'UP');
   assert.equal(latch.consume(), 'DOWN');
 });
 
-test('edges survive render frames with zero sim steps and queue is capped', () => {
+test('queue is capped without dropping the newest input pair', () => {
   const latch = createButtonLatch();
-  latch.latch({ level: true, anyPressed: true });
-  for (let i = 0; i < 3; i += 1) latch.latch({ level: true });
-  assert.equal(latch.length, 1);
   for (let i = 0; i < 10; i += 1) {
-    latch.latch({ level: i % 2 === 0, anyPressed: true, anyReleased: true });
+    latch.pushEdge(i % 2 === 0 ? 'DOWN' : 'UP');
   }
   assert.ok(latch.length <= 8);
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
 });
 
-test('blur UP is swallowed while paused', () => {
+test('clear drops stale edges and resets the tracked level', () => {
   const latch = createButtonLatch();
-  latch.latch({ level: true, anyPressed: true });
+  latch.pushEdge('DOWN');
   assert.equal(latch.consume(), 'DOWN');
-  latch.swallowNextUp();
-  latch.latch({ level: false, anyReleased: true });
-  assert.equal(latch.consume(), null);
-  latch.latch({ level: false });
-  assert.equal(latch.consume(), null);
+  latch.pushEdge('UP');
+  latch.clear(false);
+  assert.equal(latch.length, 0);
+  assert.equal(latch.prevLevel, false);
+  latch.pushEdge('DOWN');
+  assert.equal(latch.consume(), 'DOWN');
 });

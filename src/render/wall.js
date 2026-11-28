@@ -1,4 +1,5 @@
 import { CFG } from '../config.js';
+import { drawRoundedRectPath } from './path.js';
 import { COLORS } from './palette.js';
 
 function hash01(n) {
@@ -261,7 +262,7 @@ export function drawCarvedTitle(ctx, cameraY, fontReady, timeSeconds, mode = 'TI
   ctx.save();
   ctx.fillStyle = 'rgba(10,14,17,0.38)';
   ctx.beginPath();
-  ctx.roundRect(104, y - 66, 512, 126, 14);
+  drawRoundedRectPath(ctx, 104, y - 66, 512, 126, 14);
   ctx.fill();
   ctx.strokeStyle = '#4A555C';
   ctx.lineWidth = 2;
