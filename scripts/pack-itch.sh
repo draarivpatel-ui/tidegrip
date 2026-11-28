@@ -12,7 +12,13 @@ mkdir -p "$STAGING/engine" "$STAGING/src" "$STAGING/assets/fonts"
 cp "$ROOT/index.html" "$STAGING/index.html"
 cp "$ROOT/engine/"*.js "$STAGING/engine/"
 cp -R "$ROOT/src/" "$STAGING/src/"
+rm -f "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
 cp "$ROOT/assets/fonts/Tidegrip-Display.woff2" "$STAGING/assets/fonts/Tidegrip-Display.woff2"
+if grep -R -n -E '__jamHarnessStatus|__TG__|__tidegripDebug|debug\.js|debug-main\.js|\?debug|debug=1' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
+  echo "developer harness reference found" >&2
+  grep -R -n -E '__jamHarnessStatus|__TG__|__tidegripDebug|debug\.js|debug-main\.js|\?debug|debug=1' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
+  exit 1
+fi
 if grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
   echo "external network reference found" >&2
   grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2

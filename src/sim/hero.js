@@ -2,6 +2,8 @@ import { CFG } from '../config.js';
 import { getHold, nearestHold, standTargetForCairn, cairnForZone } from './world.js';
 import { stepRodDecay } from './holds.js';
 
+const NO_BUFFERED_PRESS = -100000;
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -26,7 +28,7 @@ export function createHero() {
     kicked: false,
     airSteps: 0,
     slipSteps: 0,
-    lastDownStep: -100000,
+    lastDownStep: NO_BUFFERED_PRESS,
     lastCatchFromAir: false,
     incomingSpeed: 0,
     regrabHoldId: null,
@@ -407,6 +409,7 @@ function integrateFlight(hero, world, events, step, allowCatch, level) {
     const candidate = findCatchCandidate(hero, world, step);
     if (candidate) {
       const bufferedRelease = !level && step - hero.lastDownStep <= CFG.GRAB_BUFFER_STEPS;
+      if (bufferedRelease) hero.lastDownStep = NO_BUFFERED_PRESS;
       attachToHold(hero, world, candidate.hold, { x: hero.vx, y: hero.vy }, step, events, true);
       if (bufferedRelease) {
         releaseGrip(hero, world, events, step, false);

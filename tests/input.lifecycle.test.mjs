@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInputManager } from '../engine/input.js';
 import { createButtonLatch } from '../src/sim/button.js';
-import { actionForPointer, drainInputEdges, resetInputForPause } from '../src/platform/controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, resetInputForPause } from '../src/platform/controls.js';
 
 function createTarget() {
   const listeners = new Map();
@@ -133,5 +133,44 @@ test('a second gameplay pointer does not release the button while the first stay
   pointerUp(pointerTarget, 11, 300, 640);
   drain();
   assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('letterbox pointer presses emit neither mute nor climb input', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness();
+  for (const [pointerId, x, y] of [[21, -24, 640], [22, 744, 640], [23, 360, -24], [24, 360, 1304]]) {
+    pointerDown(pointerTarget, pointerId, x, y);
+    pointerUp(pointerTarget, pointerId, x, y);
+  }
+  drain();
+  assert.equal(mute.count, 0);
+  assert.equal(latch.length, 0);
+});
+
+test('33 rapid transitions while paused cannot trap a fresh resume press behind a stale UP', () => {
+  const { keyboardTarget, input, latch, drain } = createHarness();
+  resetInputForPause(input, latch);
+  for (let i = 0; i < 16; i += 1) {
+    keyDown(keyboardTarget);
+    keyUp(keyboardTarget);
+  }
+  keyDown(keyboardTarget);
+  assert.equal(input.snapshot().actions.primary.edges[0], 'DOWN');
+  drain();
+  keyUp(keyboardTarget);
+  keyDown(keyboardTarget);
+  drain();
+  discardStalePauseUps(latch);
+  assert.equal(latch.peek(), 'DOWN');
+  assert.equal(latch.consume(), 'DOWN');
+});
+
+test('paused resume discards a leading stale UP before a fresh DOWN', () => {
+  const latch = createButtonLatch();
+  latch.pushEdge('UP');
+  latch.pushEdge('DOWN');
+  assert.equal(discardStalePauseUps(latch), 1);
+  assert.equal(latch.peek(), 'DOWN');
+  assert.equal(latch.consume(), 'DOWN');
   assert.equal(latch.consume(), null);
 });

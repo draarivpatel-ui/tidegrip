@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1F5560">
+  <link rel="icon" href="data:,">
+  <title>Tidegrip</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: linear-gradient(#F3B38A, #1F5560);
+    }
+    body {
+      position: fixed;
+      inset: 0;
+      font-family: system-ui, sans-serif;
+    }
+    #stage {
+      box-sizing: border-box;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      border: 0;
+      outline: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="game" aria-label="Tidegrip"></canvas></div>
+  <script type="module" src="./src/platform/debug-main.js"></script>
+</body>
+</html>

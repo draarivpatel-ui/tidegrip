@@ -14,15 +14,30 @@ export async function verifyPackage(options = {}) {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tidegrip-package-'));
   let serverInfo = null;
   try {
+    const listing = await execFileAsync('unzip', ['-Z1', zipPath]);
+    const archiveEntries = listing.stdout.split('\n').filter(Boolean);
+    const forbiddenEntries = archiveEntries.filter((name) => (
+      /(^|\/)(debug\.js|debug-main\.js|debug-e2e\.html)$/.test(name)
+      || /^(tests|scripts|tools)(\/|$)/.test(name)
+    ));
     await execFileAsync('unzip', ['-q', zipPath, '-d', tempDir]);
     const indexStat = await fs.stat(path.join(tempDir, 'index.html')).catch(() => null);
     if (!indexStat?.isFile()) {
       return { ok: false, errors: ['root index.html missing from package'], zipPath };
     }
     serverInfo = await startStaticServer(tempDir);
-    const url = new URL('index.html?e2epkg=1', serverInfo.url).toString();
+    const url = new URL('index.html?debug=1&e2epkg=1', serverInfo.url).toString();
     const report = await runBrowserSmoke({ url, timeoutMs: options.timeoutMs ?? 15000, screenshotPath: options.screenshotPath });
-    return { ...report, zipPath, unpackedFiles: (await fs.readdir(tempDir, { recursive: true })).length };
+    const errors = [...(report.errors ?? [])];
+    if (forbiddenEntries.length) errors.push(`development entries in archive: ${forbiddenEntries.join(', ')}`);
+    return {
+      ...report,
+      errors,
+      ok: errors.length === 0,
+      zipPath,
+      archiveEntries: archiveEntries.length,
+      unpackedFiles: archiveEntries.filter((name) => !name.endsWith('/')).length,
+    };
   } catch (error) {
     return { ok: false, errors: [error instanceof Error ? error.message : String(error)], zipPath };
   } finally {

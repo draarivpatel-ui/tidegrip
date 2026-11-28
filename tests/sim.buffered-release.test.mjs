@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { createHero, stepHero } from '../src/sim/hero.js';
+import { createWorld, getHold } from '../src/sim/world.js';
 
 function isolatedWorld() {
   const hold = {
@@ -67,4 +68,29 @@ test('buffered airborne tap released before reach releases cleanly below ricoche
   assert.equal(types.includes('ricochet'), false);
   assert.equal(hero.mode, 'AIR');
   assert.equal(hero.holdId, null);
+});
+
+test('one released tap in the overlapping opening holds is consumed by its first catch', () => {
+  const world = createWorld(20261128);
+  const h0 = getHold(world, 'h0');
+  const h1 = getHold(world, 'h1');
+  assert.ok(Math.hypot(441 - h0.x, 1116 - h0.y) <= CFG.ARM_R + h0.pad);
+  assert.ok(Math.hypot(441 - h1.x, 1116 - h1.y) <= CFG.ARM_R + h1.pad);
+  const hero = createHero();
+  hero.mode = 'AIR';
+  hero.x = 441;
+  hero.y = 1116;
+  hero.vx = 0;
+  hero.vy = 0;
+  hero.lastDownStep = 0;
+
+  const events = [];
+  for (let step = 1; step <= 8; step += 1) {
+    events.push(...stepHero(hero, world, null, false, step));
+  }
+  const catches = events.filter((event) => event.type === 'catch');
+  const releases = events.filter((event) => event.type === 'release' || event.type === 'ricochet');
+  assert.equal(catches.length, 1, `catches: ${catches.map((event) => event.holdId).join(',')}`);
+  assert.equal(catches[0]?.holdId, 'h0');
+  assert.equal(releases.length, 1, `releases: ${releases.map((event) => `${event.type}:${event.holdId}`).join(',')}`);
 });

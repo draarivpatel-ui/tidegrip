@@ -88,7 +88,8 @@ export function createInputManager(options = {}) {
   function recordEdge(state, edge) {
     state.edges.push(edge);
     if (state.edges.length > 32) {
-      state.edges.splice(0, state.edges.length - 32);
+      const overflow = state.edges.length - 32;
+      state.edges.splice(0, overflow + (overflow % 2));
     }
   }
 

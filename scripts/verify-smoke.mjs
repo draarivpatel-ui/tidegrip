@@ -107,7 +107,7 @@ export async function findChromeExecutable(candidates = []) {
 
 export async function launchHeadlessChrome(options = {}) {
   const executable = await findChromeExecutable(options.chromePath ? [options.chromePath] : []);
-  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r3';
+  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r4';
   await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await fs.mkdir(profileDir, { recursive: true });
   const args = [
@@ -296,6 +296,44 @@ async function stopChrome(child) {
   }
 }
 
+const CANVAS_PROBE_EXPRESSION = `(() => {
+  try {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return { exists: false, width: 0, height: 0, lit: 0, samples: 0, contrast: 0, checksum: 0 };
+    const width = canvas.width | 0;
+    const height = canvas.height | 0;
+    if (!width || !height) return { exists: true, width, height, lit: 0, samples: 0, contrast: 0, checksum: 0 };
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { exists: true, width, height, lit: 0, samples: 0, contrast: 0, checksum: 0, error: 'missing 2d context' };
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const xStep = Math.max(1, Math.floor(width / 40));
+    const yStep = Math.max(1, Math.floor(height / 40));
+    let lit = 0;
+    let samples = 0;
+    let minLuma = 255;
+    let maxLuma = 0;
+    let checksum = 0;
+    for (let y = 0; y < height; y += yStep) {
+      for (let x = 0; x < width; x += xStep) {
+        const index = (y * width + x) * 4;
+        const r = data[index];
+        const g = data[index + 1];
+        const b = data[index + 2];
+        const a = data[index + 3];
+        const luma = Math.round((r * 3 + g * 6 + b) / 10);
+        minLuma = Math.min(minLuma, luma);
+        maxLuma = Math.max(maxLuma, luma);
+        if (a > 0 && r + g + b > 24) lit += 1;
+        checksum = ((checksum * 33) + r + g * 3 + b * 7 + a) >>> 0;
+        samples += 1;
+      }
+    }
+    return { exists: true, width, height, lit, samples, contrast: maxLuma - minLuma, checksum, harnessGlobals: Boolean(window.__jamHarnessStatus || window.__TG__ || window.__tidegripDebug) };
+  } catch (error) {
+    return { exists: false, width: 0, height: 0, lit: 0, samples: 0, contrast: 0, checksum: 0, harnessGlobals: false, error: String(error) };
+  }
+})()`;
+
 export async function runBrowserSmoke(options = {}) {
   const timeoutMs = options.timeoutMs ?? 15000;
   const root = options.root ?? path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -323,29 +361,71 @@ export async function runBrowserSmoke(options = {}) {
       });
     }
 
+    cdp.on('Network.responseReceived', (params) => {
+      const status = params.response?.status ?? 0;
+      if (status >= 400) {
+        errors.push(`network ${status}: ${params.response?.url ?? 'unknown URL'}`);
+      }
+    });
+    cdp.on('Network.loadingFailed', (params) => {
+      if (!params.canceled) {
+        errors.push(`network failed: ${params.errorText ?? 'unknown error'}`);
+      }
+    });
+
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
     await cdp.send('Log.enable');
+    await cdp.send('Network.enable');
     const loadEvent = cdp.waitForEvent('Page.loadEventFired', timeoutMs);
     await cdp.send('Page.navigate', { url: pageUrl });
     await loadEvent;
 
     const deadline = Date.now() + timeoutMs;
     let status = null;
+    let firstProbe = null;
+    let lastProbe = null;
     while (Date.now() < deadline) {
       const evaluation = await cdp.send('Runtime.evaluate', {
-        expression: 'window.__jamHarnessStatus ? window.__jamHarnessStatus() : null',
+        expression: CANVAS_PROBE_EXPRESSION,
         returnByValue: true,
       });
-      status = evaluation.result?.value ?? null;
-      if (status?.ready === true && status.frames >= 2) {
-        break;
+      const probe = evaluation.result?.value ?? null;
+      lastProbe = probe;
+      if (probe?.harnessGlobals && !errors.includes('debug harness global is present in production page')) {
+        errors.push('debug harness global is present in production page');
+      }
+      if (probe?.exists && probe.width > 0 && probe.height > 0 && probe.lit > 0 && probe.contrast > 0) {
+        if (!firstProbe) {
+          firstProbe = probe;
+        } else if (probe.checksum !== firstProbe.checksum) {
+          status = {
+            ready: true,
+            frames: 2,
+            width: probe.width,
+            height: probe.height,
+            lit: probe.lit,
+            samples: probe.samples,
+            contrast: probe.contrast,
+          };
+          break;
+        }
       }
       await delay(100);
     }
 
-    if (!status || status.ready !== true || status.frames < 2) {
-      errors.push('harness did not report ready after at least two rendered frames');
+    if (!status) {
+      status = {
+        ready: false,
+        frames: firstProbe ? 1 : 0,
+        width: lastProbe?.width ?? 0,
+        height: lastProbe?.height ?? 0,
+        lit: lastProbe?.lit ?? 0,
+        samples: lastProbe?.samples ?? 0,
+        contrast: lastProbe?.contrast ?? 0,
+        error: lastProbe?.error ?? null,
+      };
+      errors.push('canvas did not render and advance two distinct frames');
     }
 
     let screenshotBytes = 0;

@@ -11,6 +11,7 @@ export function inMuteHitBox(point) {
 }
 
 export function actionForPointer(point) {
+  if (!pointInsideCanvas(point)) return null;
   return inMuteHitBox(point) ? MUTE_POINTER_ACTION : 'primary';
 }
 
@@ -30,4 +31,13 @@ export function drainInputEdges(input, latch, onMute) {
 export function resetInputForPause(input, latch) {
   input.resetPhysical();
   latch.clear(false);
+}
+
+export function discardStalePauseUps(latch) {
+  let discarded = 0;
+  while (latch.peek() === 'UP') {
+    latch.consume();
+    discarded += 1;
+  }
+  return discarded;
 }

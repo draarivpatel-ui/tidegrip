@@ -119,6 +119,13 @@ async function runE2E(options = {}) {
       const url = params.request?.url ?? '';
       if (/^https?:/.test(url) && !url.startsWith(serverInfo.url)) externalRequests.push(url);
     });
+    cdp.on('Network.responseReceived', (params) => {
+      const status = params.response?.status ?? 0;
+      if (status >= 400) errors.push(`network ${status}: ${params.response?.url ?? 'unknown URL'}`);
+    });
+    cdp.on('Network.loadingFailed', (params) => {
+      if (!params.canceled) errors.push(`network failed: ${params.errorText ?? 'unknown error'}`);
+    });
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
     await cdp.send('Log.enable');
@@ -131,7 +138,7 @@ async function runE2E(options = {}) {
       await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
       await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: metrics.mobile === true });
       const loaded = cdp.waitForEvent('Page.loadEventFired', 10000, cdp.eventLog.length);
-      await cdp.send('Page.navigate', { url: `${serverInfo.url}index.html${query}` });
+      await cdp.send('Page.navigate', { url: `${serverInfo.url}debug-e2e.html${query}` });
       await loaded.catch(() => {});
       await waitFor(cdp, 'window.__jamHarnessStatus && window.__jamHarnessStatus().ready === true', 10000, 'harness ready');
     }
@@ -224,17 +231,20 @@ async function runE2E(options = {}) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await navigate('?debug=1&seed=8', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-    const beforeMouse = await evaluate(cdp, 'window.__TG__.state().hero.mode');
+    const beforeMouse = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, frames: window.__jamHarnessStatus().frames })`);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 80, y: 400, button: 'left', clickCount: 1 });
-    let mouseEvidence = null;
-    for (let i = 0; i < 20; i += 1) {
-      await delay(120);
-      mouseEvidence = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, hop: window.__TG__.events().some(e => e.type === 'hop') })`);
-      if (mouseEvidence.hop || mouseEvidence.mode !== beforeMouse) break;
-    }
+    await waitFor(cdp, `window.__jamHarnessStatus().frames >= ${beforeMouse.frames + 3}`, 4000, 'frames after letterbox press');
+    const outsideMouse = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, hop: window.__TG__.events().some(e => e.type === 'hop') })`);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 80, y: 400, button: 'left', clickCount: 1 });
-    report.checks.mouse = { beforeMouse, ...mouseEvidence };
-    if (!mouseEvidence?.hop && beforeMouse === mouseEvidence?.mode) errors.push('mouse press outside canvas in stage had no effect');
+    if (outsideMouse.hop || outsideMouse.mode !== beforeMouse.mode) errors.push('mouse press outside canvas in stage emitted climb input');
+
+    const hopsBeforeInside = await evaluate(cdp, `window.__TG__.events().filter(e => e.type === 'hop').length`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 640, y: 400, button: 'left', clickCount: 1 });
+    await waitFor(cdp, `window.__TG__.events().filter(e => e.type === 'hop').length > ${hopsBeforeInside}`, 2500, 'hop after in-canvas mouse press');
+    const insideMouse = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, hop: window.__TG__.events().filter(e => e.type === 'hop').length > ${hopsBeforeInside} })`);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 640, y: 400, button: 'left', clickCount: 1 });
+    report.checks.mouse = { beforeMouse: beforeMouse.mode, outsideMouse, insideMouse };
+    if (!insideMouse.hop) errors.push('mouse press inside canvas did not emit climb input');
 
     await navigate('?debug=1&seed=7&zone=3&bot=expert', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
     await delay(5000);

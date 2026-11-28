@@ -6,7 +6,7 @@ export function installVisibilityPause({ onHide }) {
   document.addEventListener('visibilitychange', visibilityHandler);
   window.addEventListener('blur', blurHandler);
   return {
-    triggerHide: () => onHide('debug'),
+    triggerHide: () => onHide('manual'),
     destroy() {
       document.removeEventListener('visibilitychange', visibilityHandler);
       window.removeEventListener('blur', blurHandler);
