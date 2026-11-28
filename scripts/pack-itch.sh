@@ -25,7 +25,7 @@ do
     exit 1
   fi
 done
-DEVELOPER_PATTERN='__jamHarnessStatus|__TG__|__tidegripDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search'
+DEVELOPER_PATTERN='__jamHarnessStatus|__TG__|__tidegripDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search'
 if grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
   echo "developer harness reference found" >&2
   grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2

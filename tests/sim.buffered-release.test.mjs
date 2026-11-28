@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
-import { createHero, stepHero } from '../src/sim/hero.js';
+import { createHero, stepHero, placeHeroStanding } from '../src/sim/hero.js';
 import { createWorld, getHold } from '../src/sim/world.js';
 
 function isolatedWorld() {
@@ -93,6 +93,43 @@ test('one released tap in the overlapping opening holds is consumed by its first
   assert.equal(catches.length, 1, `catches: ${catches.map((event) => event.holdId).join(',')}`);
   assert.equal(catches[0]?.holdId, 'h0');
   assert.equal(releases.length, 1, `releases: ${releases.map((event) => `${event.type}:${event.holdId}`).join(',')}`);
+});
+
+test('a hop catch consumes a late press so its UP cannot catch another hold on the next flight step', () => {
+  const world = createWorld(1);
+  world.holds.push({
+    id: 'hop-buffer-probe',
+    type: 'rock',
+    zone: 1,
+    spine: false,
+    spineIndex: -1,
+    x: 370,
+    y: 1105,
+    baseX: 370,
+    baseY: 1105,
+    vx: 0,
+    vy: 0,
+    pad: 34,
+    open: false,
+    broken: false,
+    chalkSteps: 0,
+    charge: 0,
+  });
+  const hero = createHero();
+  placeHeroStanding(hero, world, world.cairns[0]);
+
+  const events = [];
+  for (let step = 1; step <= 16; step += 1) {
+    const edge = step === 1 ? 'DOWN' : step === 2 ? 'UP' : step === 12 ? 'DOWN' : step === 13 ? 'UP' : null;
+    const level = edge === 'DOWN';
+    events.push(...stepHero(hero, world, edge, level, step).map((event) => ({ ...event, testStep: step })));
+  }
+
+  const catches = events.filter((event) => event.type === 'catch');
+  assert.equal(catches.length, 1, `catches: ${catches.map((event) => `${event.holdId}@${event.testStep}`).join(',')}`);
+  assert.equal(catches[0]?.holdId, 'h0');
+  assert.equal(catches[0]?.testStep, 12);
+  assert.equal(events.some((event) => event.type === 'catch' && event.holdId === 'hop-buffer-probe'), false);
 });
 
 test('a held opening catch consumes its press when released beside the overlapping next hold', () => {

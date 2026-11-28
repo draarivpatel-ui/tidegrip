@@ -171,6 +171,37 @@ test('exact right and bottom canvas edges emit neither mute nor climb input', ()
   assert.equal(latch.length, 0);
 });
 
+function assertPhysicalPressInert(rect, scale, pointerId, x, y) {
+  const harness = createHarness({
+    mapPoint: (clientX, clientY) => mapClientPointToLogical(clientX, clientY, rect, scale),
+  });
+  pointerDown(harness.pointerTarget, pointerId, x, y);
+  pointerUp(harness.pointerTarget, pointerId, x, y);
+  harness.drain();
+  assert.equal(harness.mute.count, 0);
+  assert.equal(harness.latch.length, 0);
+}
+
+test('float-rounded physical right edge emits neither mute nor climb input', () => {
+  const rect = { left: 302, right: 698, top: 0, bottom: 704 };
+  const scale = 0.55;
+  const edge = mapClientPointToLogical(698, 30, rect, scale);
+  assert.equal(edge.x, 719.9999999999999);
+  assert.equal(edge.y, 54.54545454545454);
+  assert.equal(edge.insideCanvas, false);
+  assertPhysicalPressInert(rect, scale, 41, 698, 30);
+});
+
+test('float-rounded physical bottom edge emits neither mute nor climb input', () => {
+  const rect = { left: 0, right: 375, top: 0, bottom: 666.65625 };
+  const scale = 375 / 720;
+  const edge = mapClientPointToLogical(187.5, 666.65625, rect, scale);
+  assert.equal(edge.x, 360);
+  assert.equal(edge.y, 1279.98);
+  assert.equal(edge.insideCanvas, false);
+  assertPhysicalPressInert(rect, scale, 42, 187.5, 666.65625);
+});
+
 test('33 rapid transitions while paused cannot trap a fresh resume press behind a stale UP', () => {
   const { keyboardTarget, input, latch, drain } = createHarness();
   resetInputForPause(input, latch);

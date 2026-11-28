@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { createGame } from '../src/sim/game.js';
 import { createRenderer } from '../src/render/renderer.js';
+import { jumpGameToZone } from '../src/platform/debug.js';
 
 function recordingContext(canvas, calls) {
   const gradient = { addColorStop(offset, color) { calls.push({ m: 'addColorStop', a: [offset, color] }); } };
@@ -53,7 +54,7 @@ test('renderer draws 600 finite frames per zone against a recording context', ()
   withFakeDocument((calls) => {
     for (let zone = 1; zone <= 5; zone += 1) {
       const game = createGame({ seed: zone * 17 });
-      game.startAtZone(zone);
+      jumpGameToZone(game, zone);
       game.step('DOWN');
       const canvas = fakeCanvas(calls);
       const renderer = rendererFor(canvas);
@@ -85,7 +86,7 @@ test('title, zone 4 rods, and results card render without Canvas roundRect', () 
 
     renderer.render(game.state, 0.5, 1 / 60, { paused: false, muted: false });
 
-    game.startAtZone(4);
+    jumpGameToZone(game, 4);
     game.state.mode = 'PLAY';
     const rods = game.state.world.holds.filter((hold) => hold.type === 'rod');
     assert.ok(rods.length > 0, 'zone 4 fixture has no rods');

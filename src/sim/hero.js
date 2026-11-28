@@ -115,6 +115,7 @@ function startHop(hero, world, events, step) {
 }
 
 function attachToHold(hero, world, hold, velocity, step, events, fromAir = true) {
+  hero.lastDownStep = NO_BUFFERED_PRESS;
   const dx = hero.x - hold.x;
   const dy = hero.y - hold.y;
   let len = Math.hypot(dx, dy);
@@ -409,7 +410,6 @@ function integrateFlight(hero, world, events, step, allowCatch, level) {
     const candidate = findCatchCandidate(hero, world, step);
     if (candidate) {
       const bufferedRelease = !level && step - hero.lastDownStep <= CFG.GRAB_BUFFER_STEPS;
-      hero.lastDownStep = NO_BUFFERED_PRESS;
       attachToHold(hero, world, candidate.hold, { x: hero.vx, y: hero.vy }, step, events, true);
       if (bufferedRelease) {
         releaseGrip(hero, world, events, step, false);
@@ -519,10 +519,5 @@ export function placeHeroStanding(hero, world, cairn) {
   hero.rangeMemory = {};
   hero.regrabHoldId = null;
   hero.regrabUntilStep = -1;
-}
-
-export function placeHeroAtZone(hero, world, zone) {
-  ensureCairnZone(world, zone);
-  placeHeroStanding(hero, world, cairnForZone(world, zone));
 }
 

@@ -425,7 +425,7 @@ export function createInputManager(options = {}) {
         captureTarget: null,
       };
       if (point && typeof pointerAction === 'function') {
-        interaction.action = pointerAction({ x: point.x, y: point.y }, event, pointerId) ?? null;
+        interaction.action = pointerAction(point, event, pointerId) ?? null;
       }
       activePointers.set(pointerId, interaction);
       capturePointer(event, interaction);

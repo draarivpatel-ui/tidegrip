@@ -1,4 +1,7 @@
+import { CFG } from '../config.js';
 import { createExpertBot, createMediocreBot } from '../sim/bots.js';
+import { placeHeroStanding } from '../sim/hero.js';
+import { ensureWorld, cairnForZone, heightForY } from '../sim/world.js';
 
 export function createBotEdgeProvider() {
   let bot = null;
@@ -22,6 +25,21 @@ export function createBotEdgeProvider() {
       return null;
     },
   };
+}
+
+export function jumpGameToZone(game, zone) {
+  const state = game.state;
+  const targetBoundaryM = zone <= 1 ? 0 : [0, 40, 100, 170, 260][zone - 1];
+  const targetY = CFG.START_Y - targetBoundaryM * CFG.PX_PER_M - 500;
+  ensureWorld(state.world, targetY);
+  const cairn = cairnForZone(state.world, zone);
+  placeHeroStanding(state.hero, state.world, cairn);
+  state.mode = 'TITLE';
+  state.zone = zone;
+  state.highestZone = zone;
+  state.lastCairnId = cairn.id;
+  state.heightM = Math.max(0, heightForY(state.hero.y));
+  state.tide.y = cairn.surfaceY + 700;
 }
 
 function snapshotState(state) {
@@ -50,17 +68,17 @@ function snapshotState(state) {
 }
 
 export function createDebugController(runtime, botControl) {
-  const { game, audio, visibility } = runtime;
+  const { game, audio, pauseGame } = runtime;
   return {
     seed: game.state.seed,
     ready: () => runtime.frames() >= 2,
     frames: () => runtime.frames(),
     state: () => snapshotState(game.state),
     events: () => game.state.eventLog.slice(-260),
-    startAt: (zone) => game.startAtZone(zone),
+    startAt: (zone) => jumpGameToZone(game, zone),
     bot: (mode) => botControl.select(mode, game.state.seed),
     pauseInfo: () => runtime.pauseState(),
-    forceHide: () => visibility.triggerHide(),
+    forceHide: () => pauseGame('manual'),
     audioState: () => audio.getState(),
     forceGameOver: () => {
       game.state.mode = 'RESULTS';

@@ -11,9 +11,9 @@ import { readBest, writeBest } from './platform/storage.js';
 import { installVisibilityPause } from './platform/visibility.js';
 import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from './platform/controls.js';
 
-export async function bootGame(options = {}) {
-  const seed = Number.isFinite(options.seed) ? Math.trunc(options.seed) : 20261128;
-  const reducedMotion = options.reducedMotion === true || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+export async function bootGame() {
+  const seed = 20261128;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
@@ -57,7 +57,6 @@ export async function bootGame(options = {}) {
 
   let renderFrames = 0;
   let paused = false;
-  let pauseReason = null;
   let lastBodyPaletteKey = '';
 
   function mapPoint(clientX, clientY) {
@@ -82,10 +81,9 @@ export async function bootGame(options = {}) {
     drainInputEdges(input, latch, toggleMute);
   }
 
-  function pauseGame(reason) {
+  function pauseGame() {
     if (!paused) {
       paused = true;
-      pauseReason = reason;
     }
     resetInputForPause(input, latch);
     router.stopSustained();
@@ -95,19 +93,16 @@ export async function bootGame(options = {}) {
     }
   }
 
-  const visibility = installVisibilityPause({ onHide: pauseGame });
+  installVisibilityPause({ onHide: pauseGame });
 
   function resumeGame() {
     if (!paused) return;
     paused = false;
-    pauseReason = null;
     const ctx = audio.getContext();
     if (ctx && typeof ctx.resume === 'function') {
       ctx.resume().catch(() => {});
     }
   }
-
-  const edgeProvider = typeof options.edgeProvider === 'function' ? options.edgeProvider : null;
 
   function persistBest(events) {
     for (const event of events) {
@@ -123,12 +118,7 @@ export async function bootGame(options = {}) {
     }
 
     let edge = null;
-    const providedEdge = edgeProvider ? edgeProvider(game) : undefined;
-    if (providedEdge === undefined) {
-      if (game.state.hitstop === 0) edge = latch.consume();
-    } else if (game.state.hitstop === 0) {
-      edge = providedEdge;
-    }
+    if (game.state.hitstop === 0) edge = latch.consume();
 
     const events = game.step(edge);
     renderer.handleEvents(events, game.state);
@@ -161,14 +151,5 @@ export async function bootGame(options = {}) {
     step: CFG.STEP,
     maxFrameTime: 0.25,
   });
-  if (typeof options.onRuntime === 'function') {
-    options.onRuntime({
-      game,
-      audio,
-      visibility,
-      frames: () => renderFrames,
-      pauseState: () => ({ paused, pauseReason, queueLength: latch.length }),
-    });
-  }
   loop.start();
 }

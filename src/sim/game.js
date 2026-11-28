@@ -1,5 +1,5 @@
 import { CFG, zoneForHeight } from '../config.js';
-import { createWorld, ensureWorld, updateWorldMotion, activeCairnForHeight, cairnForZone, heightForY } from './world.js';
+import { createWorld, ensureWorld, updateWorldMotion, activeCairnForHeight } from './world.js';
 import { createHero, stepHero, placeHeroStanding } from './hero.js';
 import { createTide, stepTide, noteFirstRelease, startTide, resetTideBelow } from './tide.js';
 import { clonePlain } from './snapshot.js';
@@ -269,19 +269,6 @@ export function attachGame(state) {
     },
     clone() {
       return attachGame(clonePlain(state));
-    },
-    startAtZone(zone) {
-      const targetBoundaryM = zone <= 1 ? 0 : [0, 40, 100, 170, 260][zone - 1];
-      const targetY = CFG.START_Y - targetBoundaryM * CFG.PX_PER_M - 500;
-      ensureWorld(state.world, targetY);
-      const cairn = cairnForZone(state.world, zone);
-      placeHeroStanding(state.hero, state.world, cairn);
-      state.mode = 'TITLE';
-      state.zone = zone;
-      state.highestZone = zone;
-      state.lastCairnId = cairn.id;
-      state.heightM = Math.max(0, heightForY(state.hero.y));
-      state.tide.y = cairn.surfaceY + 700;
     },
   };
 }
