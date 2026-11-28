@@ -174,7 +174,7 @@ function baseReleaseVelocity(hero, hold) {
   };
 }
 
-function releaseGrip(hero, world, events, step, forceRicochet = false) {
+export function releaseGrip(hero, world, events, step, forceRicochet = false) {
   const hold = getHold(world, hero.holdId);
   if (!hold) return;
   const base = baseReleaseVelocity(hero, hold);
@@ -197,10 +197,17 @@ function releaseGrip(hero, world, events, step, forceRicochet = false) {
     if (hold.type === 'chalk') {
       hold.chalkSteps = Math.max(0, hold.chalkSteps - hero.gripSteps);
     }
-    events.push({ type: 'ricochet', holdId: hold.id, speed, step });
+    events.push({ type: 'ricochet', holdId: hold.id, speed, vx, vy, step });
   } else {
     vx = base.x;
     vy = base.y;
+    const gR = CFG.G_SWING / CFG.ARM_R;
+    const swingEnergySpeed = CFG.ARM_R * Math.sqrt(Math.max(0, hero.omega * hero.omega + 2 * gR * (1 - Math.cos(hero.theta))));
+    const kick = CFG.KICK_BASE + CFG.KICK_FRAC * swingEnergySpeed;
+    if (vy > -kick) {
+      vy = -kick;
+      events.push({ type: 'kick', holdId: hold.id, step });
+    }
     const snapInfo = snapQuality(hero.theta, hero.omega);
     snap = snapInfo.snap;
     if (snap) {
@@ -328,7 +335,7 @@ function rememberRanges(hero, world, step) {
   }
 }
 
-function findCatchCandidate(hero, world, step) {
+export function findCatchCandidate(hero, world, step) {
   let best = null;
   let bestD = Infinity;
   let coyote = false;
@@ -340,13 +347,14 @@ function findCatchCandidate(hero, world, step) {
     const inRange = d <= range;
     const remembered = hero.rangeMemory[hold.id];
     const canCoyote = remembered !== undefined && step - remembered <= CFG.COYOTE_STEPS;
-    if ((inRange || canCoyote) && d < bestD) {
+    const score = d + CFG.CATCH_UP_W * (hold.y - hero.y);
+    if ((inRange || canCoyote) && score < bestD) {
       best = hold;
-      bestD = d;
+      bestD = score;
       coyote = !inRange;
     }
   }
-  return best ? { hold: best, distance: bestD, coyote } : null;
+  return best ? { hold: best, score: bestD, coyote } : null;
 }
 
 function landOnSurface(hero, world, events, step, previousY) {

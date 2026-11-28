@@ -65,12 +65,12 @@ export function drawSky(ctx, cache, palette, timeSeconds, zone, cameraY) {
       const y = 70 + band * 82 - ((cameraY * 0.025) % 60);
       const offset = (timeSeconds * speed) % 760;
       ctx.fillStyle = band === 0 ? 'rgba(18,25,34,0.42)' : 'rgba(24,32,42,0.34)';
+      ctx.beginPath();
       for (let x = -760; x < CFG.W + 760; x += 760) {
-        ctx.beginPath();
         ctx.ellipse(x + offset, y + hash01(band * 9 + x) * 18, 240, 34 + band * 7, 0, 0, Math.PI * 2);
         ctx.ellipse(x + offset + 150, y + 10, 210, 30, 0, 0, Math.PI * 2);
-        ctx.fill();
       }
+      ctx.fill();
     }
   }
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { createWorld, getHold } from '../src/sim/world.js';
-import { createHero, stepHero, snapQuality } from '../src/sim/hero.js';
+import { createHero, stepHero, snapQuality, releaseGrip } from '../src/sim/hero.js';
 
 function attachRestingHero(holdId = 'h0') {
   const world = createWorld(11);
@@ -15,6 +15,11 @@ function attachRestingHero(holdId = 'h0') {
   hero.x = hold.x;
   hero.y = hold.y + CFG.ARM_R;
   return { world, hero, hold };
+}
+
+function swingEnergySpeed(theta, omega) {
+  const gR = CFG.G_SWING / CFG.ARM_R;
+  return CFG.ARM_R * Math.sqrt(Math.max(0, omega * omega + 2 * gR * (1 - Math.cos(theta))));
 }
 
 function stepPendulum(theta, omega, level = true) {
@@ -97,33 +102,75 @@ test('ricochet keeps incoming momentum and adds upward speed', () => {
   assert.ok(hero.vy < -100, `vy ${hero.vy}`);
 });
 
-test('reach envelope apex measurements stay near the design table', () => {
+test('non-ricochet release at a swing extreme emits the pump-scaled wall kick', () => {
+  const { world, hero } = attachRestingHero();
+  hero.theta = 1.15;
+  hero.omega = 0;
+  const events = [];
+  releaseGrip(hero, world, events, 1, false);
+  assert.ok(events.some((event) => event.type === 'release'), 'release event missing');
+  const kick = events.find((event) => event.type === 'kick');
+  assert.ok(kick, 'kick event missing');
+  const floor = CFG.KICK_BASE + CFG.KICK_FRAC * swingEnergySpeed(hero.theta, 0);
+  assert.ok(hero.vy <= -floor + 1e-9, `vy ${hero.vy}, floor ${-floor}`);
+});
+
+test('snap release multiplies the energy-scaled wall kick', () => {
+  const { world, hero } = attachRestingHero();
+  hero.theta = 1;
+  hero.omega = 5;
+  const events = [];
+  releaseGrip(hero, world, events, 1, false);
+  assert.ok(events.some((event) => event.type === 'kick'), 'kick event missing');
+  assert.ok(events.some((event) => event.type === 'snap'), 'snap event missing');
+  const floor = CFG.KICK_BASE + CFG.KICK_FRAC * swingEnergySpeed(1, 5);
+  assert.ok(hero.vy <= -CFG.SNAP_MULT * floor + 1e-9, `vy ${hero.vy}, snapped floor ${-CFG.SNAP_MULT * floor}`);
+});
+
+test('ricochet release emits no wall kick', () => {
+  const { world, hero } = attachRestingHero();
+  hero.theta = 0.8;
+  hero.omega = 4;
+  hero.gripSteps = 2;
+  hero.lastCatchFromAir = true;
+  hero.incomingSpeed = 820;
+  const events = [];
+  releaseGrip(hero, world, events, 1, false);
+  assert.ok(events.some((event) => event.type === 'ricochet'), 'ricochet event missing');
+  assert.equal(events.some((event) => event.type === 'kick'), false);
+});
+
+test('reach envelope apex measurements use the real release path', () => {
+  function releaseApex(theta, omega) {
+    const { world, hero } = attachRestingHero();
+    hero.theta = theta;
+    hero.omega = omega;
+    releaseGrip(hero, world, [], 1, false);
+    const startY = CFG.ARM_R * Math.cos(theta);
+    let y = startY;
+    let flightVy = hero.vy;
+    let apex = y;
+    for (let f = 0; f < 180; f += 1) {
+      flightVy += CFG.G_FLIGHT * CFG.STEP;
+      if (flightVy > CFG.TERMINAL_VY) flightVy = CFG.TERMINAL_VY;
+      y += flightVy * CFG.STEP;
+      apex = Math.min(apex, y);
+    }
+    return startY - apex;
+  }
+
   function apexAfterPump(pumpSteps) {
     let theta = 0;
     let omega = 0;
     for (let i = 0; i < pumpSteps; i += 1) [theta, omega] = stepPendulum(theta, omega, true);
     let best = 0;
     for (let releaseDelay = 0; releaseDelay < 42; releaseDelay += 1) {
-      let vx = CFG.ARM_R * omega * Math.cos(theta);
-      let vy = -CFG.ARM_R * omega * Math.sin(theta);
-      const s = Math.max(1e-6, Math.hypot(vx, vy));
-      vx = vx / s * (CFG.LAUNCH_GAIN * s + CFG.LAUNCH_KICK);
-      vy = vy / s * (CFG.LAUNCH_GAIN * s + CFG.LAUNCH_KICK) - CFG.UP_BIAS;
-      const startY = CFG.ARM_R * Math.cos(theta);
-      let y = startY;
-      let flightVy = vy;
-      let apex = y;
-      for (let f = 0; f < 120; f += 1) {
-        flightVy += CFG.G_FLIGHT * CFG.STEP;
-        y += flightVy * CFG.STEP;
-        apex = Math.min(apex, y);
-      }
-      best = Math.max(best, startY - apex);
+      best = Math.max(best, releaseApex(theta, omega));
       [theta, omega] = stepPendulum(theta, omega, true);
     }
     return best;
   }
-  const table = [[24, 154, 0.15], [72, 350, 0.10], [144, 356, 0.10]];
+  const table = [[24, 243, 0.15], [72, 476, 0.10], [144, 498, 0.10]];
   for (const [steps, expected, tolerance] of table) {
     const measured = apexAfterPump(steps);
     assert.ok(Math.abs(measured - expected) / expected <= tolerance, `${steps}: ${measured} vs ${expected}`);

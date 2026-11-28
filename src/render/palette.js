@@ -1,18 +1,18 @@
 export const ZONE_PALETTES = Object.freeze([
   Object.freeze({
-    skyTop: '#F3B38A', skyHorizon: '#F6D9B8', sun: '#FFF1D6', farRock: '#5E6B73', midRock: '#3E4A52', wall: '#2B3339', strata: '#3A444B', sea: '#1F5560', foam: '#E9F1EC', hud: '#1B2126', hudInverse: '#FFF4E0',
+    skyTop: '#F3B38A', skyHorizon: '#F6D9B8', sun: '#FFF1D6', farRock: '#5E6B73', midRock: '#3E4A52', wall: '#2E3A3A', strata: '#3D4B49', sea: '#1F5560', foam: '#E9F1EC', hud: '#1B2126', hudInverse: '#FFF4E0',
   }),
   Object.freeze({
-    skyTop: '#EE9B7C', skyHorizon: '#F4C7A1', sun: '#FFE2BC', farRock: '#6A6670', midRock: '#4A4650', wall: '#34323A', strata: '#46434C', sea: '#245560', foam: '#F3EEE6', hud: '#1B2126', hudInverse: '#FFF4E0',
+    skyTop: '#EE9B7C', skyHorizon: '#F4C7A1', sun: '#FFE2BC', farRock: '#6A6670', midRock: '#4A4650', wall: '#4A4642', strata: '#5A5550', sea: '#245560', foam: '#F3EEE6', hud: '#1B2126', hudInverse: '#FFF4E0',
   }),
   Object.freeze({
-    skyTop: '#7FA3B5', skyHorizon: '#E8C9A0', sun: '#FFE9C7', farRock: '#4E6470', midRock: '#38505A', wall: '#283A42', strata: '#34484F', sea: '#1E4D5C', foam: '#E4EEEA', hud: '#1B2126', hudInverse: '#FFF4E0',
+    skyTop: '#7FA3B5', skyHorizon: '#E8C9A0', sun: '#FFE9C7', farRock: '#4E6470', midRock: '#38505A', wall: '#27404A', strata: '#33505A', sea: '#1E4D5C', foam: '#E4EEEA', hud: '#1B2126', hudInverse: '#FFF4E0',
   }),
   Object.freeze({
-    skyTop: '#2E3A4A', skyHorizon: '#56627A', sun: '#56627A', farRock: '#323C48', midRock: '#262E38', wall: '#1C232B', strata: '#28313A', sea: '#173A46', foam: '#C9D6D6', hud: '#FFF4E0', hudInverse: '#1B2126',
+    skyTop: '#2E3A4A', skyHorizon: '#56627A', sun: '#56627A', farRock: '#323C48', midRock: '#262E38', wall: '#1F2530', strata: '#2A3240', sea: '#173A46', foam: '#C9D6D6', hud: '#FFF4E0', hudInverse: '#1B2126',
   }),
   Object.freeze({
-    skyTop: '#16222E', skyHorizon: '#2F4A58', sun: '#E9F1EC', farRock: '#22303A', midRock: '#1A262E', wall: '#141D24', strata: '#1F2A32', sea: '#102C36', foam: '#B8CCCC', hud: '#FFF4E0', hudInverse: '#1B2126',
+    skyTop: '#16222E', skyHorizon: '#2F4A58', sun: '#E9F1EC', farRock: '#22303A', midRock: '#1A262E', wall: '#121A22', strata: '#1C2731', sea: '#102C36', foam: '#B8CCCC', hud: '#FFF4E0', hudInverse: '#1B2126',
   }),
 ]);
 

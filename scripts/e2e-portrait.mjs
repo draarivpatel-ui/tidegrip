@@ -37,6 +37,45 @@ async function capture(cdp, file) {
   return buffer.length;
 }
 
+async function captureFontSpecimen(cdp, file) {
+  await evaluate(cdp, `(() => {
+    const old = document.getElementById('font-specimen-overlay');
+    if (old) old.remove();
+    const canvas = document.createElement('canvas');
+    canvas.id = 'font-specimen-overlay';
+    canvas.width = 720;
+    canvas.height = 1280;
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:720px;height:1280px;z-index:9999;background:#1E252A';
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1E252A';
+    ctx.fillRect(0, 0, 720, 1280);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    const family = 'TidegripDisplay, system-ui, sans-serif';
+    function text(line, y, size) {
+      ctx.font = size + 'px ' + family;
+      ctx.lineWidth = size >= 112 ? 12 : 10;
+      ctx.strokeStyle = '#10161A';
+      ctx.strokeText(line, 360, y);
+      ctx.fillStyle = '#FFF4E0';
+      ctx.fillText(line, 360, y);
+    }
+    text('0123456789', 150, 86);
+    text('TIDEGRIP', 270, 86);
+    text('110m 86m', 390, 86);
+    text('012345', 560, 112);
+    text('6789', 700, 112);
+    text('TIDEGRIP', 870, 112);
+    text('110m 86m', 1040, 112);
+    return document.fonts.check('112px TidegripDisplay');
+  })()`);
+  await delay(180);
+  await capture(cdp, file);
+  await evaluate(cdp, `document.getElementById('font-specimen-overlay')?.remove()`);
+}
+
 async function touch(cdp, type, x, y) {
   await cdp.send('Input.dispatchTouchEvent', {
     type,
@@ -111,6 +150,7 @@ async function runE2E(options = {}) {
     await touch(cdp, 'touchStart', 360, 640);
     await waitFor(cdp, `window.__TG__.state().hero.mode === 'GRIP'`, 1200, 'touch grip');
     await delay(840);
+    await capture(cdp, path.join(outDir, '02-zone1-climb.png'));
     await touch(cdp, 'touchEnd', 360, 640);
     await delay(500);
     const touchState = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, events: window.__TG__.events().map(e => e.type) })`);
@@ -122,11 +162,11 @@ async function runE2E(options = {}) {
     await touch(cdp, 'touchEnd', 360, 640);
     await delay(500);
     report.checks.tapDriven = true;
-    await capture(cdp, path.join(outDir, '02-sea-cliff-swing.png'));
 
     const audio = await evaluate(cdp, 'window.__TG__.audioState()');
     report.checks.audio = audio;
     if (!audio.created) errors.push('audio context was not created after gesture');
+    if (!audio.unlocked || audio.contextState !== 'running') errors.push('audio context did not unlock after touch');
 
     await key(cdp, 'keyDown', 'Space', ' ');
     for (let i = 0; i < 10; i += 1) await key(cdp, 'keyDown', 'Space', ' ', true);
@@ -176,15 +216,22 @@ async function runE2E(options = {}) {
 
     await navigate('?debug=1&seed=7&zone=3&bot=expert', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
     await delay(5000);
-    await capture(cdp, path.join(outDir, '03-chalk-or-kite.png'));
+    await capture(cdp, path.join(outDir, '03-zone2-chalk-and-kite.png'));
     const zoneState = await evaluate(cdp, 'window.__TG__.state()');
     report.checks.zoneShot = { zone: zoneState.zone, heightM: zoneState.heightM };
     if (zoneState.zone < 3) errors.push('zone 3 screenshot state was not in zone 3');
 
+    await navigate('?debug=1&seed=12&zone=4&bot=expert', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
+    await delay(4200);
+    await capture(cdp, path.join(outDir, '04-zone4-storm-or-night.png'));
+    const zone4State = await evaluate(cdp, 'window.__TG__.state()');
+    report.checks.zone4Shot = { zone: zone4State.zone, heightM: zone4State.heightM };
+    if (zone4State.zone < 4) errors.push('zone 4 screenshot state was not in zone 4');
+
     await evaluate(cdp, 'window.__TG__.bot(\'off\')');
     await evaluate(cdp, 'window.__TG__.forceGameOver()');
     await delay(700);
-    await capture(cdp, path.join(outDir, '04-gameover-restart.png'));
+    await capture(cdp, path.join(outDir, '05-gameover-restart.png'));
     await delay(800);
     await touch(cdp, 'touchStart', 360, 640);
     await delay(80);
@@ -202,11 +249,15 @@ async function runE2E(options = {}) {
     if (!(endBot.heightM > startBot.heightM)) errors.push('expert bot browser height did not increase');
     if ((endBot.frames - startBot.frames) < 10) errors.push('animation frames were not active during bot run');
 
+    await captureFontSpecimen(cdp, path.join(outDir, '06-font-specimen.png'));
+
     for (const [name, file] of Object.entries({
       title: '01-title.png',
-      swing: '02-sea-cliff-swing.png',
-      zone: '03-chalk-or-kite.png',
-      results: '04-gameover-restart.png',
+      swing: '02-zone1-climb.png',
+      zone: '03-zone2-chalk-and-kite.png',
+      storm: '04-zone4-storm-or-night.png',
+      results: '05-gameover-restart.png',
+      font: '06-font-specimen.png',
     })) {
       const full = path.join(outDir, file);
       const stat = await fs.stat(full).catch(() => null);

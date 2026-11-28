@@ -136,9 +136,21 @@ export function createSynth(audio) {
     const ctx = context();
     const out = ensureBus();
     const t = now(ctx) + 0.002;
-    const env = envelopeGain(ctx, out, t, 0.003, 0.14, 0.05);
-    const o = osc(ctx, 'sine', 600, env, t, t + 0.07);
-    o.frequency.exponentialRampToValueAtTime(1200, t + 0.05);
+    const env = envelopeGain(ctx, out, t, 0.002, 0.17, 0.075);
+    const o = osc(ctx, 'sine', 1320, env, t, t + 0.1);
+    o.frequency.exponentialRampToValueAtTime(2350, t + 0.07);
+    const overtone = envelopeGain(ctx, out, t, 0.002, 0.06, 0.045);
+    osc(ctx, 'triangle', 2640, overtone, t, t + 0.06);
+    return true;
+  }
+
+  function kickScuff() {
+    if (!canSound()) return false;
+    const ctx = context();
+    const out = ensureBus();
+    const t = now(ctx) + 0.002;
+    const env = envelopeGain(ctx, out, t, 0.004, 0.126, 0.065);
+    noiseSource(ctx, env, t, t + 0.075, 'bandpass', 760, 0.9);
     return true;
   }
 
@@ -362,6 +374,7 @@ export function createSynth(audio) {
     releaseSnap,
     snapBell: bell,
     ricochetChirp: chirp,
+    kickScuff,
     chalkCrack: () => crackle(false),
     chalkBreak: () => crackle(true),
     overcharge,

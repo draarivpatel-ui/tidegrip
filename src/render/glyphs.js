@@ -100,3 +100,20 @@ export function drawChainTicks(ctx, x, y, count, color, flash = 0) {
   }
   ctx.restore();
 }
+
+export function drawCairnIcon(ctx, x, y, size, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  const stones = [
+    [0, size * 0.19, size * 0.62, size * 0.22],
+    [-size * 0.02, -size * 0.03, size * 0.42, size * 0.22],
+    [size * 0.02, -size * 0.25, size * 0.25, size * 0.18],
+  ];
+  for (const [sx, sy, w, h] of stones) {
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, w / 2, h / 2, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}

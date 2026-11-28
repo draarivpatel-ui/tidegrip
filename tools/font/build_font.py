@@ -11,6 +11,27 @@ GLYPHS = Path(__file__).with_name("glyphs.json")
 OUT = ROOT / "assets" / "fonts" / "Tidegrip-Display.woff2"
 
 
+FLIP_V = {"6", "9", "G"}
+
+
+def area(c):
+    return sum(c[i][0] * c[(i + 1) % len(c)][1] - c[(i + 1) % len(c)][0] * c[i][1] for i in range(len(c))) / 2
+
+
+def normalize(name, contours):
+    cs = [[list(p) for p in c] for c in contours if c]
+    if name in FLIP_V:
+        cs = [[[x, 700 - y] for x, y in c] for c in cs]
+    outer = max(range(len(cs)), key=lambda i: abs(area(cs[i])))
+    out = []
+    for i, c in enumerate(cs):
+        want_negative = i == outer
+        if (area(c) < 0) != want_negative:
+            c = c[::-1]
+        out.append(c)
+    return out
+
+
 def tt_glyph(contours):
     pen = TTGlyphPen(None)
     for contour in contours:
@@ -34,7 +55,7 @@ def main():
     for name in order[2:]:
         item = data["glyphs"][name]
         cmap[item["codepoint"]] = name
-        glyf[name] = tt_glyph(item["contours"])
+        glyf[name] = tt_glyph(normalize(name, item["contours"]))
         metrics[name] = (item.get("advance", 700), item.get("lsb", 0))
     fb.setupCharacterMap(cmap)
     fb.setupGlyf(glyf)

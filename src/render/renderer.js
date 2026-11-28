@@ -94,7 +94,7 @@ export function createRenderer({ canvas, scaler, reduced = false, fontReady = ()
       drawMidCliffs(ctx, palette, cameraY);
       drawGulls(ctx, timeSeconds, zone, cameraY);
       drawWall(ctx, wallCache, palette, zone, cameraY);
-      drawBeach(ctx, cameraY);
+      drawBeach(ctx, cameraY, state, palette, timeSeconds);
       drawCarvedTitle(ctx, cameraY, fontReady(), timeSeconds, state.mode);
       drawCairns(ctx, state, cameraY);
       drawBestFlag(ctx, state, cameraY);

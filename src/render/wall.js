@@ -67,12 +67,57 @@ function renderTile(tileIndex, palette, zone) {
   }
 
   if (zone === 2) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#E8E2D6';
+    const seamCount = 3 + Math.floor(hash01(tileIndex * 211) * 3);
+    for (let i = 0; i < seamCount; i += 1) {
+      const x = 62 + hash01(tileIndex * 213 + i) * 596;
+      const yy = 24 + hash01(tileIndex * 217 + i) * 460;
+      const h = 6 + hash01(tileIndex * 219 + i) * 8;
+      const w = 2 + hash01(tileIndex * 223 + i) * 3;
+      ctx.save();
+      ctx.translate(x, yy);
+      ctx.rotate((hash01(tileIndex * 227 + i) - 0.5) * 0.7);
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (zone === 3) {
     ctx.globalAlpha = 0.15;
-    ctx.fillStyle = COLORS.chalk;
-    for (let i = 0; i < 80; i += 1) {
-      const x = 50 + hash01(tileIndex * 201 + i) * 620;
-      const yy = hash01(tileIndex * 203 + i) * 512;
-      ctx.fillRect(x, yy, 2 + hash01(i) * 5, 1 + hash01(i + 4) * 3);
+    ctx.strokeStyle = COLORS.kite;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i += 1) {
+      const x = 80 + hash01(tileIndex * 229 + i) * 560;
+      const yy = 30 + hash01(tileIndex * 233 + i) * 440;
+      ctx.beginPath();
+      ctx.moveTo(x, yy);
+      ctx.lineTo(x + 28 + hash01(tileIndex * 239 + i) * 60, yy - 42 - hash01(tileIndex * 241 + i) * 70);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (zone === 4) {
+    ctx.globalAlpha = 0.4;
+    ctx.strokeStyle = '#8FA6C8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(left[0][0] - 2, left[0][1]);
+    for (const point of left.slice(1)) ctx.lineTo(point[0] - 2, point[1]);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  if (zone === 5) {
+    ctx.fillStyle = '#E9F1EC';
+    for (let i = 0; i < 20; i += 1) {
+      const right = i % 2 === 0;
+      const x = right ? CFG.W - 21 + hash01(tileIndex * 251 + i) * 15 : 6 + hash01(tileIndex * 251 + i) * 15;
+      const yy = hash01(tileIndex * 253 + i) * 512;
+      ctx.globalAlpha = 0.18 + hash01(tileIndex * 257 + i) * 0.34;
+      ctx.fillRect(x, yy, 1.5, 1.5);
     }
     ctx.globalAlpha = 1;
   }
@@ -109,7 +154,12 @@ export function drawWall(ctx, cache, palette, zone, cameraY) {
   }
 }
 
-export function drawBeach(ctx, cameraY) {
+function shorelineWave(x, y0, timeSeconds, amp, speed) {
+  return y0 + Math.sin(x * 0.018 + timeSeconds * speed) * amp
+    + Math.sin(x * 0.043 - timeSeconds * (speed * 0.7)) * amp * 0.32;
+}
+
+export function drawBeach(ctx, cameraY, state = null, palette = null, timeSeconds = 0) {
   const top = CFG.BEACH_TOP - cameraY;
   if (top >= CFG.H + 80 || top < -220) return;
   ctx.save();
@@ -132,6 +182,75 @@ export function drawBeach(ctx, cameraY) {
     ctx.ellipse(x, y, 2 + hash01(i) * 5, 1.5 + hash01(i + 8) * 3, hash01(i + 4), 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
+
+  if (state && palette && state.tide.y > CFG.BEACH_TOP + 330) {
+    const shoreY = CFG.BEACH_TOP + 330 - cameraY;
+    ctx.fillStyle = '#9C8F7B';
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(0, shoreY - 40, CFG.W, 40);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = palette.sea;
+    ctx.beginPath();
+    ctx.moveTo(0, CFG.H + 80);
+    for (let x = 0; x <= CFG.W + 16; x += 16) {
+      ctx.lineTo(x, shorelineWave(x, shoreY, timeSeconds, 6, 1.1));
+    }
+    ctx.lineTo(CFG.W, CFG.H + 80);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = palette.foam;
+    ctx.lineWidth = 4;
+    ctx.globalAlpha = 0.86;
+    ctx.beginPath();
+    for (let x = 0; x <= CFG.W + 12; x += 12) {
+      const y = shorelineWave(x, shoreY, timeSeconds, 6, 1.1);
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = palette.foam;
+    for (let i = 0; i < 10; i += 1) {
+      const x = (i * 83 + timeSeconds * 30) % (CFG.W + 80) - 40;
+      const y = shorelineWave(x, shoreY, timeSeconds, 6, 1.1) + 12 + Math.sin(i * 1.7 + timeSeconds * 2) * 5;
+      ctx.fillRect(x, y, 18 + (i % 4) * 7, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const rocks = [
+    [104, top + 112, 62, 22, -0.08],
+    [286, top + 206, 68, 24, 0.06],
+    [558, top + 152, 58, 21, -0.12],
+  ];
+  for (const [x, y, w, h, rotation] of rocks) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x + 4, y + 5, w / 2, h / 2, rotation, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3E4A52';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w / 2, h / 2, rotation, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#59666E';
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.ellipse(x - w * 0.13, y - h * 0.18, w * 0.22, h * 0.18, rotation, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = '#756B5D';
+  ctx.globalAlpha = 0.55;
+  for (let i = 0; i < 7; i += 1) {
+    const x = 56 + hash01(980 + i) * (CFG.W - 112);
+    const y = top + 52 + hash01(990 + i) * 240;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + hash01(i) * 5, 2 + hash01(i + 5) * 3, hash01(i + 9), 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -140,6 +259,22 @@ export function drawCarvedTitle(ctx, cameraY, fontReady, timeSeconds, mode = 'TI
   const y = 585 - cameraY;
   if (y < -150 || y > CFG.H + 80) return;
   ctx.save();
+  ctx.fillStyle = 'rgba(10,14,17,0.38)';
+  ctx.beginPath();
+  ctx.roundRect(104, y - 66, 512, 126, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#4A555C';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(118, y - 64);
+  ctx.lineTo(602, y - 64);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(119, y + 58);
+  ctx.lineTo(601, y + 58);
+  ctx.stroke();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `82px ${fontReady ? 'TidegripDisplay' : 'system-ui, sans-serif'}`;

@@ -95,7 +95,7 @@ function latchInput() {
   let pointerDown = input.pointer.down;
   let pointerPressed = input.pointer.pressed;
   let pointerReleased = input.pointer.released;
-  const muteScreen = game.state.mode === 'TITLE' || game.state.mode === 'RESULTS';
+  const muteScreen = true;
   if (pointerPressed && muteScreen && inMuteHitBox(input.pointer)) {
     mutePointerActive = true;
     toggleMute();

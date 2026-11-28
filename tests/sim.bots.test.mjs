@@ -91,20 +91,48 @@ test('holding forever never splashes', () => {
   assert.notEqual(game.state.mode, 'SPLASH');
 });
 
-test('mediocre bot reaches zone two in median time and sometimes beyond', () => {
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length / 2;
+  if (sorted.length % 2) return sorted[Math.floor(middle)];
+  return (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function runMediocreGate(botSeeds, gameSeedForBot) {
   const zone2Times = [];
+  const zone3Times = [];
   let zone4Count = 0;
-  for (let seed = 1; seed <= 20; seed += 1) {
-    const game = createGame({ seed });
-    const events = driveGameWithBot(game, createMediocreBot(seed), 12000);
-    const z2 = events.find((event) => event.type === 'zone' && event.zone >= 2)?.step;
-    if (z2 !== undefined) zone2Times.push(z2);
+  for (const botSeed of botSeeds) {
+    const game = createGame({ seed: gameSeedForBot(botSeed) });
+    const events = driveGameWithBot(game, createMediocreBot(botSeed), 24000);
+    zone2Times.push(events.find((event) => event.type === 'zone' && event.zone >= 2)?.step ?? Infinity);
+    zone3Times.push(events.find((event) => event.type === 'zone' && event.zone >= 3)?.step ?? Infinity);
     if (game.state.highestZone >= 4 || events.some((event) => event.type === 'zone' && event.zone >= 4)) zone4Count += 1;
   }
-  zone2Times.sort((a, b) => a - b);
-  assert.ok(zone2Times.length >= 1, `only ${zone2Times.length} mediocre runs reached zone 2`);
-  const median = zone2Times[Math.floor(zone2Times.length / 2)];
-  assert.ok(median <= 120 * 60, `median zone 2 time ${median / 60}s`);
+  return {
+    z2Median: median(zone2Times),
+    z3Median: median(zone3Times),
+    zone4Count,
+    runs: botSeeds.length,
+  };
+}
+
+function assertMediocreGates(metrics, label) {
+  assert.ok(metrics.z2Median <= 45 * 60, `${label} median zone 2 time ${metrics.z2Median / 60}s`);
+  assert.ok(metrics.z3Median <= 110 * 60, `${label} median zone 3 time ${metrics.z3Median / 60}s`);
+  assert.ok(metrics.zone4Count >= Math.ceil(metrics.runs * 0.6), `${label} zone 4 count ${metrics.zone4Count}/${metrics.runs}`);
+}
+
+function seedRange(first, last) {
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+test('mediocre bot meets the spec zone pacing gates on 100 seeds', () => {
+  assertMediocreGates(runMediocreGate(seedRange(1, 100), (seed) => seed), 'training seeds');
+});
+
+test('mediocre bot meets the spec zone pacing gates on the shipped default world', () => {
+  assertMediocreGates(runMediocreGate(seedRange(1, 80), () => 20261128), 'shipped default world');
 });
 
 test('expert planner reaches 500 metres without splashing on at least 90 percent of 50 seeds', () => {

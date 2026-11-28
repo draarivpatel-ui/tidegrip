@@ -5,6 +5,7 @@ export function createAudioRouter(synth) {
         if (event.type === 'catch') synth.catchPluck(state.chain);
         else if (event.type === 'release') synth.releaseSnap();
         else if (event.type === 'snap') synth.snapBell();
+        else if (event.type === 'kick') synth.kickScuff();
         else if (event.type === 'ricochet') synth.ricochetChirp();
         else if (event.type === 'crack') synth.chalkCrack();
         else if (event.type === 'break') synth.chalkBreak();

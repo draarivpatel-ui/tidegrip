@@ -1,11 +1,14 @@
 import { CFG } from '../config.js';
 import { COLORS } from './palette.js';
+import { findCatchCandidate } from '../sim/hero.js';
 
 function visible(y) {
   return y > -120 && y < CFG.H + 120;
 }
 
-function drawRock(ctx, x, y) {
+export function drawRock(ctx, x, y) {
+  ctx.save();
+  const baseAlpha = ctx.globalAlpha;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
   ctx.ellipse(x + 4, y + 5, 27, 20, -0.15, 0, Math.PI * 2);
@@ -14,33 +17,67 @@ function drawRock(ctx, x, y) {
   ctx.strokeStyle = '#1B2126';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(x - 25, y + 4);
-  ctx.quadraticCurveTo(x - 21, y - 18, x - 3, y - 20);
-  ctx.quadraticCurveTo(x + 22, y - 18, x + 25, y + 1);
-  ctx.quadraticCurveTo(x + 18, y + 17, x - 6, y + 18);
-  ctx.quadraticCurveTo(x + 22, y + 16, x - 25, y + 4);
+  ctx.moveTo(x - 26, y + 6);
+  ctx.quadraticCurveTo(x - 24, y - 16, x - 4, y - 20);
+  ctx.quadraticCurveTo(x + 22, y - 19, x + 26, y + 2);
+  ctx.quadraticCurveTo(x + 20, y + 18, x - 2, y + 17);
+  ctx.quadraticCurveTo(x - 20, y + 17, x - 26, y + 6);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = COLORS.rockShadow;
-  ctx.globalAlpha = 0.45;
+  ctx.globalAlpha = 0.45 * baseAlpha;
   ctx.beginPath();
   ctx.ellipse(x + 6, y + 7, 13, 6, -0.3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.5 * baseAlpha;
+  ctx.fillStyle = '#FFF8EC';
+  ctx.beginPath();
+  ctx.ellipse(x - 8, y - 10, 9, 4, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function chalkPath(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(-24, -18);
+  ctx.lineTo(14, -24);
+  ctx.lineTo(26, -4);
+  ctx.lineTo(18, 20);
+  ctx.lineTo(-22, 16);
+  ctx.closePath();
 }
 
 function drawChalk(ctx, x, y, hold) {
   ctx.save();
+  const baseAlpha = ctx.globalAlpha;
   ctx.translate(x, y);
   ctx.rotate(0.08);
+  ctx.save();
+  ctx.translate(4, 5);
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  ctx.fillRect(-20, -16, 44, 38);
-  ctx.fillStyle = COLORS.chalk;
+  chalkPath(ctx);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#F7F4EE';
   ctx.strokeStyle = '#1B2126';
   ctx.lineWidth = 3;
-  ctx.fillRect(-24, -22, 44, 38);
-  ctx.strokeRect(-24, -22, 44, 38);
+  chalkPath(ctx);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#D9D2C4';
+  ctx.globalAlpha = 0.8 * baseAlpha;
+  ctx.beginPath();
+  ctx.moveTo(2, 2);
+  ctx.lineTo(26, -4);
+  ctx.lineTo(18, 20);
+  ctx.lineTo(-6, 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = baseAlpha;
+
   if (hold.chalkSteps >= CFG.CHALK_CRACK_STEPS) {
     ctx.strokeStyle = COLORS.crack;
     ctx.lineWidth = 2;
@@ -57,6 +94,13 @@ function drawChalk(ctx, x, y, hold) {
     }
     ctx.stroke();
   }
+
+  ctx.fillStyle = '#F7F4EE';
+  ctx.globalAlpha = 0.55 * baseAlpha;
+  ctx.beginPath();
+  ctx.ellipse(-9, 26, 2.4, 1.5, 0.2, 0, Math.PI * 2);
+  ctx.ellipse(13, 25, 2.1, 1.4, -0.2, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -111,15 +155,16 @@ function drawKite(ctx, x, y, timeSeconds) {
 
 function drawRod(ctx, x, y, hold) {
   ctx.save();
+  const baseAlpha = ctx.globalAlpha;
   ctx.translate(x, y);
   const glow = hold.charge;
   if (glow > 0.02) {
-    ctx.globalAlpha = 0.22 + glow * 0.45;
+    ctx.globalAlpha = (0.22 + glow * 0.45) * baseAlpha;
     ctx.fillStyle = COLORS.charge;
     ctx.beginPath();
     ctx.ellipse(0, 0, 34 + glow * 12, 48 + glow * 14, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = baseAlpha;
   }
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
@@ -142,38 +187,62 @@ function drawRod(ctx, x, y, hold) {
   ctx.stroke();
   if (glow > 0.05) {
     ctx.fillStyle = COLORS.charge;
-    ctx.globalAlpha = glow;
+    ctx.globalAlpha = glow * baseAlpha;
     ctx.fillRect(-15, 38 - 80 * glow, 26, 80 * glow);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = baseAlpha;
   }
   ctx.restore();
 }
 
+const titleFadeStates = new WeakMap();
+
+function titleFade(state, timeSeconds) {
+  let entry = titleFadeStates.get(state);
+  if (!entry) {
+    entry = { playStartedAt: null };
+    titleFadeStates.set(state, entry);
+  }
+  if (state.mode === 'TITLE') {
+    entry.playStartedAt = null;
+    return 0;
+  }
+  if (entry.playStartedAt === null) entry.playStartedAt = timeSeconds;
+  return Math.max(0, Math.min(1, (timeSeconds - entry.playStartedAt) / 0.35));
+}
+
 export function drawHolds(ctx, state, cameraY, timeSeconds, fontPulse = 0) {
   const hero = state.hero;
+  const catchCandidate = hero.mode === 'AIR' ? findCatchCandidate(hero, state.world, state.step) : null;
+  const catchTargetId = catchCandidate?.hold.id ?? null;
+  const fade = titleFade(state, timeSeconds);
   for (const hold of state.world.holds) {
     if (hold.broken) continue;
+    if (state.mode === 'TITLE' && hold.y < 660) continue;
     const y = hold.y - cameraY;
     if (!visible(y)) continue;
     const x = hold.x;
     const dx = hero.x - hold.x;
     const dy = hero.y - hold.y;
     const inReach = hero.mode === 'AIR' && Math.hypot(dx, dy) <= CFG.ARM_R + hold.pad;
-    if (inReach) {
+    if (inReach || hold.id === catchTargetId) {
+      const target = hold.id === catchTargetId;
       const pulse = 1 + 0.08 * Math.sin(timeSeconds * 8);
       ctx.save();
-      ctx.globalAlpha = 0.6;
+      ctx.globalAlpha = target ? 0.9 : 0.25;
       ctx.strokeStyle = COLORS.rockHold;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = target ? 4 : 3;
       ctx.beginPath();
       ctx.arc(x, y, (CFG.ARM_R + hold.pad) * 0.28 * pulse, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
+    ctx.save();
+    if (hold.y < 660) ctx.globalAlpha = fade;
     if (hold.type === 'chalk') drawChalk(ctx, x, y, hold);
     else if (hold.type === 'kite') drawKite(ctx, x, y, timeSeconds);
     else if (hold.type === 'rod') drawRod(ctx, x, y, hold);
     else drawRock(ctx, x, y);
+    ctx.restore();
   }
 
   if (state.mode === 'TITLE') {

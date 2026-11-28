@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -108,10 +107,13 @@ export async function findChromeExecutable(candidates = []) {
 
 export async function launchHeadlessChrome(options = {}) {
   const executable = await findChromeExecutable(options.chromePath ? [options.chromePath] : []);
-  const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'jam-harness-chrome-'));
+  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r2';
+  await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await fs.mkdir(profileDir, { recursive: true });
   const args = [
     '--headless=new',
     '--mute-audio',
+    '--autoplay-policy=no-user-gesture-required',
     '--disable-gpu',
     '--disable-extensions',
     '--disable-background-networking',
