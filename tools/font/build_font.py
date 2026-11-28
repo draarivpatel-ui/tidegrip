@@ -48,7 +48,7 @@ def main():
         xHeight=520,
         sCapHeight=700,
         achVendID="TGRP",
-        fsSelection=1 << 5,
+        fsSelection=1 << 6,
         usWeightClass=700,
     )
     fb.setupNameTable({

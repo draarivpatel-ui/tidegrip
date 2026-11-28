@@ -8,6 +8,7 @@ import {
   CdpConnection,
   consoleErrorFromEvent,
 } from './verify-smoke.mjs';
+import { verifyPackage } from './verify-package.mjs';
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,11 +164,15 @@ async function runE2E(options = {}) {
     await navigate('?debug=1&seed=8', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     const beforeMouse = await evaluate(cdp, 'window.__TG__.state().hero.mode');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 80, y: 400, button: 'left', clickCount: 1 });
-    await delay(280);
-    const mouseMode = await evaluate(cdp, 'window.__TG__.state().hero.mode');
+    let mouseEvidence = null;
+    for (let i = 0; i < 20; i += 1) {
+      await delay(120);
+      mouseEvidence = await evaluate(cdp, `({ mode: window.__TG__.state().hero.mode, hop: window.__TG__.events().some(e => e.type === 'hop') })`);
+      if (mouseEvidence.hop || mouseEvidence.mode !== beforeMouse) break;
+    }
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 80, y: 400, button: 'left', clickCount: 1 });
-    report.checks.mouse = { beforeMouse, mouseMode };
-    if (!['GRIP', 'AIR'].includes(mouseMode) && beforeMouse === mouseMode) errors.push('mouse press outside canvas in stage had no effect');
+    report.checks.mouse = { beforeMouse, ...mouseEvidence };
+    if (!mouseEvidence?.hop && beforeMouse === mouseEvidence?.mode) errors.push('mouse press outside canvas in stage had no effect');
 
     await navigate('?debug=1&seed=7&zone=3&bot=expert', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
     await delay(5000);
@@ -239,6 +244,12 @@ async function main() {
   }
   const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
   const report = await runE2E({ root, outDir: outDir ? path.resolve(outDir) : undefined });
+  const packageReport = await verifyPackage({ root, screenshotPath: path.join(root, 'shots', 'package-smoke.png') });
+  report.package = packageReport;
+  if (!packageReport.ok) {
+    report.ok = false;
+    report.errors = [...(report.errors ?? []), ...((packageReport.errors ?? []).map((error) => `package: ${error}`))];
+  }
   console.log(JSON.stringify(report, null, 2));
   if (!report.ok) process.exitCode = 1;
 }
