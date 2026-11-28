@@ -2,8 +2,17 @@ import { CFG } from '../config.js';
 
 export const MUTE_POINTER_ACTION = 'mutePointer';
 
+export function mapClientPointToLogical(clientX, clientY, rect, scale) {
+  const lx = (clientX - rect.left) / scale;
+  const ly = (clientY - rect.top) / scale;
+  const insideCanvas = clientX >= rect.left && clientX < rect.right
+    && clientY >= rect.top && clientY < rect.bottom
+    && lx >= 0 && lx < CFG.W && ly >= 0 && ly < CFG.H;
+  return { x: lx, y: ly, insideCanvas };
+}
+
 export function pointInsideCanvas(point) {
-  return point.x >= 0 && point.x <= CFG.W && point.y >= 0 && point.y <= CFG.H;
+  return point.x >= 0 && point.x < CFG.W && point.y >= 0 && point.y < CFG.H;
 }
 
 export function inMuteHitBox(point) {
@@ -11,7 +20,7 @@ export function inMuteHitBox(point) {
 }
 
 export function actionForPointer(point) {
-  if (!pointInsideCanvas(point)) return null;
+  if (point.insideCanvas === false || !pointInsideCanvas(point)) return null;
   return inMuteHitBox(point) ? MUTE_POINTER_ACTION : 'primary';
 }
 

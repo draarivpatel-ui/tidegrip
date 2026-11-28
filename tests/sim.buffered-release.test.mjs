@@ -94,3 +94,34 @@ test('one released tap in the overlapping opening holds is consumed by its first
   assert.equal(catches[0]?.holdId, 'h0');
   assert.equal(releases.length, 1, `releases: ${releases.map((event) => `${event.type}:${event.holdId}`).join(',')}`);
 });
+
+test('a held opening catch consumes its press when released beside the overlapping next hold', () => {
+  const world = createWorld(20261128);
+  const h0 = getHold(world, 'h0');
+  const h1 = getHold(world, 'h1');
+  assert.ok(Math.hypot(441 - h0.x, 1116 - h0.y) <= CFG.ARM_R + h0.pad);
+  assert.ok(Math.hypot(441 - h1.x, 1116 - h1.y) <= CFG.ARM_R + h1.pad);
+  const hero = createHero();
+  hero.mode = 'AIR';
+  hero.x = 441;
+  hero.y = 1116;
+  hero.vx = 0;
+  hero.vy = 0;
+
+  const events = [];
+  for (let step = 1; step <= 12; step += 1) {
+    const edge = step === 1 ? 'DOWN' : step === 2 ? 'UP' : null;
+    const level = step === 1;
+    events.push(...stepHero(hero, world, edge, level, step).map((event) => ({ ...event, testStep: step })));
+  }
+
+  const catches = events.filter((event) => event.type === 'catch');
+  const releases = events.filter((event) => event.type === 'release' || event.type === 'ricochet');
+  assert.equal(catches.length, 1, `catches: ${catches.map((event) => `${event.holdId}@${event.testStep}`).join(',')}`);
+  assert.equal(catches[0]?.holdId, 'h0');
+  assert.equal(catches[0]?.testStep, 1);
+  assert.equal(releases.length, 1, `releases: ${releases.map((event) => `${event.type}:${event.holdId}@${event.testStep}`).join(',')}`);
+  assert.equal(releases[0]?.holdId, 'h0');
+  assert.equal(releases[0]?.testStep, 2);
+  assert.equal(events.some((event) => event.type === 'catch' && event.holdId === 'h1'), false);
+});

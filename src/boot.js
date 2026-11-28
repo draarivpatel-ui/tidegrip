@@ -3,20 +3,17 @@ import { createInputManager } from '../engine/input.js';
 import { CFG } from './config.js';
 import { createGame } from './sim/game.js';
 import { createButtonLatch } from './sim/button.js';
-import { createExpertBot, createMediocreBot } from './sim/bots.js';
 import { createRenderer } from './render/renderer.js';
 import { createAudioEngine as createKitAudioEngine } from '../engine/audio.js';
 import { createSynth } from './audio/synth.js';
 import { createAudioRouter } from './audio/router.js';
 import { readBest, writeBest } from './platform/storage.js';
 import { installVisibilityPause } from './platform/visibility.js';
-import { actionForPointer, discardStalePauseUps, drainInputEdges, resetInputForPause } from './platform/controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from './platform/controls.js';
 
 export async function bootGame(options = {}) {
-  const params = new URLSearchParams(window.location.search);
-  const seed = Number.parseInt(params.get('seed') ?? '20261128', 10) || 20261128;
-  const reducedQuery = params.get('reduced') === '1';
-  const reducedMotion = reducedQuery || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const seed = Number.isFinite(options.seed) ? Math.trunc(options.seed) : 20261128;
+  const reducedMotion = options.reducedMotion === true || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
@@ -61,17 +58,12 @@ export async function bootGame(options = {}) {
   let renderFrames = 0;
   let paused = false;
   let pauseReason = null;
-  let bot = null;
-  let botLevel = false;
   let lastBodyPaletteKey = '';
 
   function mapPoint(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const viewport = scaler.getViewport();
-    return {
-      x: (clientX - rect.left) / viewport.scale,
-      y: (clientY - rect.top) / viewport.scale,
-    };
+    return mapClientPointToLogical(clientX, clientY, rect, viewport.scale);
   }
 
   const input = createInputManager({
@@ -115,19 +107,7 @@ export async function bootGame(options = {}) {
     }
   }
 
-  function selectBot(mode) {
-    if (mode === 'expert') bot = createExpertBot();
-    else if (mode === 'mediocre') bot = createMediocreBot(seed);
-    else bot = null;
-    botLevel = false;
-    return bot ? mode : 'off';
-  }
-
-  if (options.bot) selectBot(options.bot);
-  if (options.zone) {
-    const zone = Math.max(1, Math.min(5, Number.parseInt(options.zone, 10) || 1));
-    game.startAtZone(zone);
-  }
+  const edgeProvider = typeof options.edgeProvider === 'function' ? options.edgeProvider : null;
 
   function persistBest(events) {
     for (const event of events) {
@@ -143,14 +123,11 @@ export async function bootGame(options = {}) {
     }
 
     let edge = null;
-    if (bot) {
-      const desired = Boolean(bot.decide(game));
-      if (game.state.hitstop === 0 && desired !== botLevel) {
-        edge = desired ? 'DOWN' : 'UP';
-        botLevel = desired;
-      }
+    const providedEdge = edgeProvider ? edgeProvider(game) : undefined;
+    if (providedEdge === undefined) {
+      if (game.state.hitstop === 0) edge = latch.consume();
     } else if (game.state.hitstop === 0) {
-      edge = latch.consume();
+      edge = providedEdge;
     }
 
     const events = game.step(edge);
@@ -184,44 +161,14 @@ export async function bootGame(options = {}) {
     step: CFG.STEP,
     maxFrameTime: 0.25,
   });
+  if (typeof options.onRuntime === 'function') {
+    options.onRuntime({
+      game,
+      audio,
+      visibility,
+      frames: () => renderFrames,
+      pauseState: () => ({ paused, pauseReason, queueLength: latch.length }),
+    });
+  }
   loop.start();
-
-  return {
-    seed,
-    ready: () => renderFrames >= 2,
-    frames: () => renderFrames,
-    state: () => ({
-      mode: game.state.mode,
-      step: game.state.step,
-      zone: game.state.zone,
-      heightM: game.state.heightM,
-      score: game.state.score,
-      chain: game.state.chain,
-      lanterns: game.state.lanterns,
-      hitstop: game.state.hitstop,
-      hero: {
-        mode: game.state.hero.mode,
-        x: game.state.hero.x,
-        y: game.state.hero.y,
-        vx: game.state.hero.vx,
-        vy: game.state.hero.vy,
-        holdId: game.state.hero.holdId,
-        theta: game.state.hero.theta,
-        omega: game.state.hero.omega,
-      },
-      tide: { ...game.state.tide },
-      bestHeightM: game.state.bestHeightM,
-    }),
-    events: () => game.state.eventLog.slice(-260),
-    startAt: (zone) => game.startAtZone(zone),
-    bot: selectBot,
-    pauseInfo: () => ({ paused, pauseReason, queueLength: latch.length }),
-    forceHide: () => visibility.triggerHide(),
-    audioState: () => audio.getState(),
-    forceGameOver: () => {
-      game.state.mode = 'RESULTS';
-      game.state.resultsLock = 0;
-      game.state.lanterns = 0;
-    },
-  };
 }

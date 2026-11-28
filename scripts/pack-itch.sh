@@ -12,11 +12,23 @@ mkdir -p "$STAGING/engine" "$STAGING/src" "$STAGING/assets/fonts"
 cp "$ROOT/index.html" "$STAGING/index.html"
 cp "$ROOT/engine/"*.js "$STAGING/engine/"
 cp -R "$ROOT/src/" "$STAGING/src/"
-rm -f "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
+rm -f "$STAGING/src/sim/bots.js" "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
 cp "$ROOT/assets/fonts/Tidegrip-Display.woff2" "$STAGING/assets/fonts/Tidegrip-Display.woff2"
-if grep -R -n -E '__jamHarnessStatus|__TG__|__tidegripDebug|debug\.js|debug-main\.js|\?debug|debug=1' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
+for forbidden_file in \
+  "$STAGING/debug-e2e.html" \
+  "$STAGING/src/sim/bots.js" \
+  "$STAGING/src/platform/debug.js" \
+  "$STAGING/src/platform/debug-main.js"
+do
+  if [ -e "$forbidden_file" ]; then
+    echo "developer harness file packaged: $forbidden_file" >&2
+    exit 1
+  fi
+done
+DEVELOPER_PATTERN='__jamHarnessStatus|__TG__|__tidegripDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search'
+if grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
   echo "developer harness reference found" >&2
-  grep -R -n -E '__jamHarnessStatus|__TG__|__tidegripDebug|debug\.js|debug-main\.js|\?debug|debug=1' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
+  grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
   exit 1
 fi
 if grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
@@ -28,6 +40,11 @@ mkdir -p "$(dirname -- "$OUT")"
 rm -f "$OUT"
 (cd "$STAGING" && zip -q -X -r "$OUT" . -x '.*' '*/.*')
 [ -f "$OUT" ] || { echo "zip was not created" >&2; exit 1; }
+if unzip -Z1 "$OUT" | grep -E '(^|/)(bots\.js|debug[^/]*\.js|debug[^/]*\.html)$|^(tests|scripts|tools)(/|$)' >/dev/null; then
+  echo "developer harness entry found in zip" >&2
+  unzip -Z1 "$OUT" | grep -E '(^|/)(bots\.js|debug[^/]*\.js|debug[^/]*\.html)$|^(tests|scripts|tools)(/|$)' >&2
+  exit 1
+fi
 SIZE=$(stat -f%z "$OUT" 2>/dev/null || stat -c%s "$OUT")
 [ "$SIZE" -gt 0 ] || { echo "zip is empty" >&2; exit 1; }
 [ "$SIZE" -le "$MAX_BYTES" ] || { echo "zip exceeds 5 MB: $SIZE" >&2; exit 1; }

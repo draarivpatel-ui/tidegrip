@@ -107,7 +107,7 @@ export async function findChromeExecutable(candidates = []) {
 
 export async function launchHeadlessChrome(options = {}) {
   const executable = await findChromeExecutable(options.chromePath ? [options.chromePath] : []);
-  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r4';
+  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r5';
   await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await fs.mkdir(profileDir, { recursive: true });
   const args = [

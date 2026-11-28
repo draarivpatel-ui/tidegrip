@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInputManager } from '../engine/input.js';
 import { createButtonLatch } from '../src/sim/button.js';
-import { actionForPointer, discardStalePauseUps, drainInputEdges, resetInputForPause } from '../src/platform/controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from '../src/platform/controls.js';
 
 function createTarget() {
   const listeners = new Map();
@@ -30,7 +30,7 @@ function createTarget() {
   };
 }
 
-function createHarness() {
+function createHarness(options = {}) {
   const keyboardTarget = createTarget();
   const pointerTarget = createTarget();
   const input = createInputManager({
@@ -38,7 +38,7 @@ function createHarness() {
     pointerTarget,
     usePointerEvents: true,
     bindings: { Space: 'primary', Enter: 'primary', ArrowUp: 'primary', KeyM: 'mute' },
-    mapPoint: (x, y) => ({ x, y }),
+    mapPoint: options.mapPoint ?? ((x, y) => ({ x, y })),
     pointerAction: actionForPointer,
   });
   const latch = createButtonLatch();
@@ -139,6 +139,30 @@ test('a second gameplay pointer does not release the button while the first stay
 test('letterbox pointer presses emit neither mute nor climb input', () => {
   const { pointerTarget, latch, mute, drain } = createHarness();
   for (const [pointerId, x, y] of [[21, -24, 640], [22, 744, 640], [23, 360, -24], [24, 360, 1304]]) {
+    pointerDown(pointerTarget, pointerId, x, y);
+    pointerUp(pointerTarget, pointerId, x, y);
+  }
+  drain();
+  assert.equal(mute.count, 0);
+  assert.equal(latch.length, 0);
+});
+
+test('exact right and bottom canvas edges emit neither mute nor climb input', () => {
+  const rect = { left: 320, right: 680, top: 0, bottom: 640 };
+  const scale = 0.5;
+  const rightEdge = mapClientPointToLogical(680, 30, rect, scale);
+  const bottomEdge = mapClientPointToLogical(500, 640, rect, scale);
+  assert.equal(rightEdge.x, 720);
+  assert.equal(rightEdge.y, 60);
+  assert.equal(rightEdge.insideCanvas, false);
+  assert.equal(bottomEdge.x, 360);
+  assert.equal(bottomEdge.y, 1280);
+  assert.equal(bottomEdge.insideCanvas, false);
+
+  const { pointerTarget, latch, mute, drain } = createHarness({
+    mapPoint: (x, y) => mapClientPointToLogical(x, y, rect, scale),
+  });
+  for (const [pointerId, x, y] of [[31, 680, 30], [32, 500, 640]]) {
     pointerDown(pointerTarget, pointerId, x, y);
     pointerUp(pointerTarget, pointerId, x, y);
   }
