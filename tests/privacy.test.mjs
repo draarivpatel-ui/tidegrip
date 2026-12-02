@@ -21,7 +21,8 @@ test('runtime files contain no email, home paths, private temp paths, school nam
   const email = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
   const homePath = /\/Users\//;
   const privateTmp = /\/private\/tmp\//;
-  const schoolNames = /(Fort Settlement|FSMS|Fort Bend)/i;
+  // Generic school wording only: a public test must never spell out the private names it guards.
+  const schoolNames = /\b(?:elementary|middle|junior high|high)\s+school\b|\bISD\b/i;
   const blocked = /Flockbay/i;
   for (const file of runtimeFiles) {
     const text = fs.readFileSync(file, 'utf8');
