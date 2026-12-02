@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -85,6 +86,7 @@ export async function startStaticServer(root) {
 }
 
 export async function findChromeExecutable(candidates = []) {
+  const environmentCandidates = [process.env.CHROME_PATH, process.env.CHROMIUM_PATH];
   const defaults = [
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -92,7 +94,7 @@ export async function findChromeExecutable(candidates = []) {
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
   ];
-  for (const candidate of [...candidates, ...defaults]) {
+  for (const candidate of [...candidates, ...environmentCandidates, ...defaults]) {
     if (!candidate) {
       continue;
     }
@@ -105,11 +107,19 @@ export async function findChromeExecutable(candidates = []) {
   throw new Error('Chrome or Chromium executable was not found');
 }
 
+export async function createChromeProfileDir() {
+  return fs.mkdtemp(path.join(os.tmpdir(), 'tidegrip-chrome-'));
+}
+
 export async function launchHeadlessChrome(options = {}) {
   const executable = await findChromeExecutable(options.chromePath ? [options.chromePath] : []);
-  const profileDir = options.profileDir ?? '/private/tmp/agent-work/tidegrip-r6';
-  await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-  await fs.mkdir(profileDir, { recursive: true });
+  let profileDir = options.profileDir ?? null;
+  if (profileDir) {
+    await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    await fs.mkdir(profileDir, { recursive: true });
+  } else {
+    profileDir = await createChromeProfileDir();
+  }
   const args = [
     '--headless=new',
     '--mute-audio',

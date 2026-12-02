@@ -11,7 +11,7 @@ trap 'rm -rf "$STAGING"' EXIT HUP INT TERM
 mkdir -p "$STAGING/engine" "$STAGING/src" "$STAGING/assets/fonts"
 cp "$ROOT/index.html" "$STAGING/index.html"
 cp "$ROOT/engine/"*.js "$STAGING/engine/"
-cp -R "$ROOT/src/" "$STAGING/src/"
+cp -R "$ROOT/src/." "$STAGING/src/"
 rm -f "$STAGING/src/sim/bots.js" "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
 cp "$ROOT/assets/fonts/Tidegrip-Display.woff2" "$STAGING/assets/fonts/Tidegrip-Display.woff2"
 for forbidden_file in \

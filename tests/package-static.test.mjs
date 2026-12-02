@@ -52,6 +52,7 @@ test('production entrypoint is separate from the local browser harness entrypoin
 
 test('itch pack script excludes bots and every local harness module', () => {
   const pack = fs.readFileSync(path.join(root, 'scripts/pack-itch.sh'), 'utf8');
+  assert.match(pack, /cp -R "\$ROOT\/src\/\." "\$STAGING\/src\/"/);
   assert.match(pack, /rm -f[^\n]*bots\.js/);
   assert.match(pack, /rm -f[^\n]*debug\.js/);
   assert.match(pack, /rm -f[^\n]*debug-main\.js/);
