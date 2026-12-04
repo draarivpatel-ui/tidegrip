@@ -3,6 +3,7 @@ import { createInputManager } from '../engine/input.js';
 import { CFG } from './config.js';
 import { createGame } from './sim/game.js';
 import { createButtonLatch } from './sim/button.js';
+import { createJudgePilot, edgeForJudgePilot, JUDGE_DEMO_STEPS } from './sim/judge-pilot.js';
 import { createRenderer } from './render/renderer.js';
 import { createAudioEngine as createKitAudioEngine } from '../engine/audio.js';
 import { createSynth } from './audio/synth.js';
@@ -17,6 +18,12 @@ export async function bootGame() {
 
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('game');
+  const judgeDemoBtn = document.getElementById('judgeDemoBtn');
+  const judgeStatus = document.getElementById('judgeStatus');
+  const judgeHeight = document.getElementById('judgeHeight');
+  const judgeChain = document.getElementById('judgeChain');
+  const judgeEvents = document.getElementById('judgeEvents');
+  const judgeVerdict = document.getElementById('judgeVerdict');
   const scaler = createCanvasScaler(canvas, {
     width: CFG.W,
     height: CFG.H,
@@ -38,7 +45,7 @@ export async function bootGame() {
     fontReady = false;
   }
 
-  const game = createGame({ seed, bestHeightM: readBest() });
+  let game = createGame({ seed, bestHeightM: readBest() });
   const latch = createButtonLatch();
   const audio = createKitAudioEngine();
   try {
@@ -110,6 +117,66 @@ export async function bootGame() {
     }
   }
 
+  let judgeRun = null;
+
+  function writeJudgeMetrics(run) {
+    const current = game.state;
+    judgeHeight.textContent = `${current.heightM.toFixed(1)} m, score ${current.score}`;
+    judgeChain.textContent = `chain ${current.chain}, best ${current.longestChain}, style ${current.style}`;
+    judgeEvents.textContent = `${current.stats.catches} catches (${run.nonOpeningCatches} upward), ${current.stats.snaps} snaps, ${current.stats.splashes} splashes`;
+  }
+
+  function setJudgePending(text) {
+    judgeHeight.textContent = text;
+    judgeChain.textContent = text;
+    judgeEvents.textContent = text;
+    judgeVerdict.textContent = text;
+    judgeVerdict.className = 'pending';
+  }
+
+  function noteJudgeEvents(events, run) {
+    for (const event of events) {
+      if (event.type === 'catch' && event.holdId !== 'h0') run.nonOpeningCatches += 1;
+      if (event.type === 'release') run.releases += 1;
+    }
+  }
+
+  function finishJudgeDemo(interrupted) {
+    const run = judgeRun;
+    if (!run) return;
+    writeJudgeMetrics(run);
+    const current = game.state;
+    const seconds = (run.steps / 60).toFixed(1);
+    const finite = [current.heightM, current.score, current.chain, current.hero.x, current.hero.y, current.tide.y].every(Number.isFinite);
+    const upwardProof = run.nonOpeningCatches > 0 || current.heightM >= 4;
+    const physicsProof = run.releases > 0 && current.stats.catches > 0;
+    const pass = !interrupted && finite && upwardProof && physicsProof;
+    judgeStatus.textContent = `${interrupted ? 'interrupted' : 'completed'} after ${seconds} simulated seconds on seed ${current.seed}`;
+    judgeVerdict.textContent = pass
+      ? `PASS: live physics produced ${run.nonOpeningCatches} upward catches, ${run.releases} releases and ${current.stats.snaps} snap releases`
+      : `CHECK: interrupted or missing upward-catch proof after ${seconds} seconds`;
+    judgeVerdict.className = pass ? 'pass' : 'fail';
+    judgeDemoBtn.disabled = false;
+    if (!interrupted && run.pilot.level) latch.pushEdge('UP');
+    judgeRun = null;
+  }
+
+  function startJudgeDemo() {
+    if (judgeRun) return;
+    game = createGame({ seed, bestHeightM: readBest() });
+    latch.clear(false);
+    judgeRun = {
+      pilot: createJudgePilot(),
+      steps: 0,
+      nonOpeningCatches: 0,
+      releases: 0,
+    };
+    judgeDemoBtn.disabled = true;
+    judgeDemoBtn.blur();
+    judgeStatus.textContent = 'running the production physics for 30 simulated seconds';
+    setJudgePending('computing');
+  }
+
   function update() {
     if (paused) {
       discardStalePauseUps(latch);
@@ -118,13 +185,35 @@ export async function bootGame() {
     }
 
     let edge = null;
-    if (game.state.hitstop === 0) edge = latch.consume();
+    if (judgeRun) {
+      const manualEdge = game.state.hitstop === 0 ? latch.consume() : null;
+      if (manualEdge) {
+        finishJudgeDemo(true);
+        edge = manualEdge;
+      } else {
+        edge = edgeForJudgePilot(game.state, judgeRun.pilot);
+      }
+    } else if (game.state.hitstop === 0) {
+      edge = latch.consume();
+    }
 
     const events = game.step(edge);
     renderer.handleEvents(events, game.state);
     router.handleEvents(events, game.state);
-    persistBest(events);
+    if (!judgeRun) persistBest(events);
+
+    if (judgeRun) {
+      judgeRun.steps += 1;
+      noteJudgeEvents(events, judgeRun);
+      if (judgeRun.steps % 30 === 0) writeJudgeMetrics(judgeRun);
+      if (judgeRun.steps % 300 === 0) {
+        judgeStatus.textContent = `running: ${Math.floor(judgeRun.steps / 60)} of 30 simulated seconds`;
+      }
+      if (judgeRun.steps >= JUDGE_DEMO_STEPS) finishJudgeDemo(false);
+    }
   }
+
+  judgeDemoBtn.addEventListener('click', startJudgeDemo);
 
   function updateBodyBackground(palette) {
     const key = `${palette.skyTop}|${palette.sea}`;

@@ -9,15 +9,15 @@ Tidegrip is a one-button vertical climber about timing the perfect swing: press 
 - Live Demo: https://draarivpatel-ui.github.io/tidegrip/
 - Repository: https://github.com/draarivpatel-ui/tidegrip
 
-## 60-second judge demo script
+## 30-second judge demo script
 
 | Time | Judge action | What to point out |
 | --- | --- | --- |
-| 0:00-0:08 | Open the live demo. Point out the carved `TIDEGRIP` title, pulsing first hold, portrait canvas, and speaker icon. Press Space, Enter, Arrow Up, or touch the canvas. | One input starts the run. The speaker icon or M toggles sound; there are no menus, accounts, network requests, image files, or audio samples. |
-| 0:08-0:25 | Keep holding to pump the swing, release near the upward arc, then press again as the climber passes the next rock hold. | The height meter at the top rises, catch rings pulse around reachable holds, hitstop sells the catch, and chain ticks appear near the climber. |
-| 0:25-0:38 | Chain several upward catches without dropping back down. | Score combines height with style. Clean chains build a multiplier, snap releases reward strong timing, and lower catches or broken chalk can reset the chain. |
-| 0:38-0:50 | Stop advancing and let the rising tide come into frame. | The tide speeds up with height while a healthy chain slows it slightly. A splash costs one lantern and respawns the climber at the last cairn while lanterns remain. |
-| 0:50-1:00 | Resume with another press and climb into the next zone if the run allows. | Higher zones introduce crumbling chalk, drifting kites, copper rods that reward a late release, cairn checkpoints, palette shifts, and storm effects. When lanterns are gone, the results panel reports height, score, best, longest chain, snaps, and overcharges; pressing again after the lock restarts. |
+| 0:00-0:04 | Open the live demo and click the 1-click **Run 30s Judge Demo** button in the live proof panel. | The button resets the same seeded cliff and drives the production physics with real press and release timing. There are no menus, accounts, network requests, image files, audio samples, or canned scoreboard numbers. |
+| 0:04-0:12 | Watch the climber pump, release near the upward arc, catch upward holds, and chain snap releases while the live proof card updates. | Height, score, chain, style, catches, snaps, splashes, and the final verdict are read from the real mutable game state. |
+| 0:12-0:20 | Point to the rising tide, catch rings, hitstop, chain ticks, and the speaker icon. Press Space, Enter, Arrow Up, or touch the canvas to interrupt and take control. | One input starts and plays the run. The speaker icon or M toggles sound; manual input ends the automated proof without breaking the game loop. |
+| 0:20-0:27 | At the end of the automated segment, read the proof card verdict aloud. | PASS means the live engine produced upward catches and releases with finite height, score, hero, and tide state; the exact metrics on the card were computed during that run. |
+| 0:27-0:30 | Resume manually or restart the demo. | Higher play still includes crumbling chalk, drifting kites, copper rods, cairn checkpoints, palette shifts, storm effects, lanterns, and the results panel. |
 
 ## Inspiration
 

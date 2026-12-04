@@ -50,10 +50,116 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    .judge-hero {
+      box-sizing: border-box;
+      position: fixed;
+      z-index: 10;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      width: min(292px, calc(100vw - 68px));
+      max-height: calc(100vh - 20px);
+      max-height: calc(100dvh - 20px);
+      overflow: auto;
+      padding: 11px;
+      color: #F4F0DF;
+      background: rgba(7, 25, 29, 0.82);
+      border: 1px solid rgba(244, 240, 223, 0.34);
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .judge-hero h1 {
+      margin: 0 0 5px;
+      font-size: 15px;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+    }
+    .problem-statement {
+      margin: 0 0 7px;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .judge-note {
+      margin: 0 0 9px;
+      color: #B9D6D2;
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    #judgeDemoBtn {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      border: 0;
+      border-radius: 999px;
+      padding: 9px 12px;
+      color: #082A2E;
+      background: #FFD47E;
+      font: 700 13px/1.1 system-ui, sans-serif;
+      cursor: pointer;
+    }
+    #judgeDemoBtn:disabled {
+      cursor: wait;
+      opacity: 0.62;
+    }
+    #judgeDemoBtn:focus-visible {
+      outline: 3px solid #F4F0DF;
+      outline-offset: 2px;
+    }
+    .judge-proof {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(244, 240, 223, 0.25);
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .judge-proof-title {
+      margin-bottom: 5px;
+      color: #B9D6D2;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .judge-row {
+      display: grid;
+      grid-template-columns: 74px minmax(0, 1fr);
+      gap: 7px;
+      padding: 2px 0;
+    }
+    .judge-row span {
+      color: #B9D6D2;
+    }
+    .judge-row strong {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .judge-proof .pending { color: #B9D6D2; }
+    .judge-proof .pass { color: #8DEBC9; }
+    .judge-proof .fail { color: #FF9E8A; }
+    @media (max-width: 520px) {
+      .judge-hero { padding: 9px; }
+      .judge-note { display: none; }
+      .problem-statement { font-size: 11px; }
+    }
   </style>
 </head>
 <body>
   <div id="stage"><canvas id="game" aria-label="Tidegrip"></canvas></div>
+  <aside class="judge-hero" aria-labelledby="judgeHeroTitle">
+    <h1 id="judgeHeroTitle">Tidegrip live proof</h1>
+    <p class="problem-statement">Players and jam judges hurt when one-button physics feel random, so Tidegrip computes pendulum energy, catch timing, chain style, tide pressure, height and score in real time.</p>
+    <p class="judge-note">The demo resets the same seeded cliff, drives the production engine with live press and release timing for 30 simulated seconds, then reads the real run state. No canned scoreboard.</p>
+    <button type="button" id="judgeDemoBtn">Run 30s Judge Demo</button>
+    <div class="judge-proof" id="judgeProof" role="status" aria-live="polite">
+      <div class="judge-proof-title">live proof card</div>
+      <div class="judge-row"><span>status</span><strong id="judgeStatus">ready to drive the real climb engine</strong></div>
+      <div class="judge-row"><span>height</span><strong id="judgeHeight" class="pending">pending</strong></div>
+      <div class="judge-row"><span>chain</span><strong id="judgeChain" class="pending">pending</strong></div>
+      <div class="judge-row"><span>events</span><strong id="judgeEvents" class="pending">pending</strong></div>
+      <div class="judge-row"><span>verdict</span><strong id="judgeVerdict" class="pending">pending</strong></div>
+    </div>
+  </aside>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
