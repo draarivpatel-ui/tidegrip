@@ -23,10 +23,10 @@ Open `http://localhost:8000`. Use Space, Enter, Arrow Up, or a touch or pointer 
 
 Node.js 26 or newer matches the engine requirement in [package.json](package.json).
 
-- `npm test` runs the deterministic simulation, renderer, privacy, bot, input, font, package-static, and fuzz tests.
+- `npm test` runs the deterministic simulation, renderer, privacy, bot, input, font, package-static, social card, and fuzz tests.
 - `npm run smoke` runs the headless browser smoke check.
 - `npm run e2e` runs the portrait browser verification and writes shots.
-- `npm run pack` writes `dist/tidegrip-itch.zip` and copies it to `dist/tidegrip.zip`.
+- `npm run pack` writes `dist/tidegrip-itch.zip` and copies it to `dist/tidegrip.zip`. The website's social preview tags are left out of the packaged page, so the package keeps no external URL.
 - `npm run verify-package` validates the packed browser bundle.
 
 The game is self contained. It uses no runtime network resources, no image files, and no audio samples.

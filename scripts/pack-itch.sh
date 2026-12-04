@@ -9,7 +9,9 @@ command -v unzip >/dev/null 2>&1 || { echo "unzip is required" >&2; exit 1; }
 STAGING=$(mktemp -d "${TMPDIR:-/tmp}/tidegrip-pack.XXXXXX")
 trap 'rm -rf "$STAGING"' EXIT HUP INT TERM
 mkdir -p "$STAGING/engine" "$STAGING/src" "$STAGING/assets/fonts"
-cp "$ROOT/index.html" "$STAGING/index.html"
+# The website's social preview tags name an absolute URL for link crawlers. They are
+# site metadata, not game resources, so they stay out of the itch package.
+grep -v -E '<meta (property|name)="(og:image|twitter:image)' "$ROOT/index.html" > "$STAGING/index.html"
 cp "$ROOT/engine/"*.js "$STAGING/engine/"
 cp -R "$ROOT/src/." "$STAGING/src/"
 rm -f "$STAGING/src/sim/bots.js" "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
